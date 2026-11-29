@@ -37,7 +37,9 @@ public static class PrintRequestLinks
         return Regex.IsMatch(bare, "^[A-Za-z0-9_-]{25,}$", RegexOptions.None, TimeSpan.FromMilliseconds(200)) ? bare : null;
     }
 
-    public static string UnitCode(string unitId) => unitId.Length >= 8 ? unitId[..8].ToLowerInvariant() : unitId.ToLowerInvariant().PadRight(8, '0');
+    /// <summary>A short, stable reference for a unit (any ID format): the first 8 hex digits of a hash of its ID.</summary>
+    public static string UnitCode(string unitId) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(unitId.Trim().ToLowerInvariant())))[..8];
 
     /// <summary>The unit's own link: the pre-filled form with this unit's name and reference.</summary>
     public static string? ReportLink(PrintRequestSettings settings, string unitId, string unitLabel)
