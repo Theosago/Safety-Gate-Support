@@ -44,7 +44,7 @@ internal sealed class UnitsView : PageBase
             });
         var list = items.ToList();
         SubtitleBlock.Text = list.Count == snapshot.Items.Count
-            ? $"{snapshot.Items.Count} units on {snapshot.AssetCount} assets. Select a photo to open the unit."
+            ? $"{snapshot.Items.Count} units on {snapshot.AssetCount} assets. Click a photo to open the unit."
             : $"Showing {list.Count} of {snapshot.Items.Count} units.";
 
         if (list.Count == 0)
@@ -68,13 +68,13 @@ internal sealed class UnitsView : PageBase
     private void BuildChips(LibrarySnapshot snapshot)
     {
         _areaChips.Children.Clear(); _statusChips.Children.Clear();
-        _areaChips.Children.Add(FilterChip("All areas", _area.Length == 0, () => SetArea(""), "areas"));
+        _areaChips.Children.Add(FilterChip("All Areas", _area.Length == 0, () => SetArea(""), "areas"));
         foreach (var area in snapshot.Areas)
         {
             string name = area;
             _areaChips.Children.Add(FilterChip(area, area.Equals(_area, StringComparison.OrdinalIgnoreCase), () => SetArea(name), "areas"));
         }
-        foreach (var (key, label) in new[] { ("all", "All units"), ("nodrawing", "Needs a drawing"), ("unpublished", "QR not published"), ("orders", "Open work orders"), ("pinned", "Pinned"), ("nophoto", "No photo") })
+        foreach (var (key, label) in new[] { ("all", "All Units"), ("nodrawing", "Needs a Drawing"), ("unpublished", "QR Not Published"), ("orders", "Open Work Orders"), ("pinned", "Pinned"), ("nophoto", "No Photo") })
         {
             string value = key;
             _statusChips.Children.Add(FilterChip(label, _status == key, () => { _status = value; Refresh(); }, "status"));

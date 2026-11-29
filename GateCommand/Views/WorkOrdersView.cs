@@ -5,7 +5,7 @@ internal sealed class WorkOrdersView : PageBase
 {
     private string _filter = "all";
 
-    public WorkOrdersView(IShell shell) : base(shell, "Work orders",
+    public WorkOrdersView(IShell shell) : base(shell, "Work Orders",
         "Open, in-progress and on-hold MaintainX work orders for linked units. Read-only: create, assign and complete them in MaintainX.")
     {
         var refresh = Ui.Btn("Refresh", "GcGhost", async (_, _) => { if (Shell.Owner is ShellWindow window) await window.LoadWorkOrdersAsync(); }, "");
@@ -34,11 +34,11 @@ internal sealed class WorkOrdersView : PageBase
             var panel = new StackPanel { Margin = new Thickness(6) };
             panel.Children.Add(Ui.Text("Connect MaintainX", "GcH2"));
             panel.Children.Add(Ui.Text("Gate Command reads work orders with a plant-approved MaintainX API key that can view assets and work orders. The key is stored only for your Windows account on this PC.", "GcMuted", new Thickness(0, 6, 0, 10)));
-            panel.Children.Add(Ui.Text("1.  Open a unit and choose Work orders.\n2.  In MaintainX settings, enter the unit's numeric MaintainX asset ID and the API key.\n3.  Choose Connect and load, and confirm the asset name.\n\nOther units can then be linked with just their asset ID; coworkers reuse the links with their own keys.", "GcBody"));
+            panel.Children.Add(Ui.Text("1.  Open a unit and click Work Orders.\n2.  In MaintainX settings, enter the unit's numeric MaintainX asset ID and the API key.\n3.  Click Connect and load, then confirm the asset name.\n\nOther units can then be linked with just their asset ID; coworkers reuse the links with their own keys.", "GcBody"));
             var first = Shell.State.RecentUnitIds.Select(snapshot.Find).FirstOrDefault(i => i is not null) ?? snapshot.Items.FirstOrDefault();
             if (first is not null)
             {
-                var start = Ui.Btn($"Set up with {first.Title}…", "PrimaryButton", (_, _) => Shell.OpenMaintainX(first), "");
+                var start = Ui.Btn($"Set Up with {first.Title}…", "PrimaryButton", (_, _) => Shell.OpenMaintainX(first), "");
                 start.HorizontalAlignment = HorizontalAlignment.Left; start.Margin = new Thickness(0, 14, 0, 0);
                 panel.Children.Add(start);
             }
@@ -57,8 +57,8 @@ internal sealed class WorkOrdersView : PageBase
         var chips = new WrapPanel();
         chips.Children.Add(FilterChip($"All ({orders.Count})", _filter == "all", () => { _filter = "all"; Refresh(); }, "wo"));
         chips.Children.Add(FilterChip($"Overdue ({overdue})", _filter == "overdue", () => { _filter = "overdue"; Refresh(); }, "wo"));
-        chips.Children.Add(FilterChip($"High priority ({high})", _filter == "high", () => { _filter = "high"; Refresh(); }, "wo"));
-        chips.Children.Add(FilterChip("On hold", _filter == "hold", () => { _filter = "hold"; Refresh(); }, "wo"));
+        chips.Children.Add(FilterChip($"High Priority ({high})", _filter == "high", () => { _filter = "high"; Refresh(); }, "wo"));
+        chips.Children.Add(FilterChip("On Hold", _filter == "hold", () => { _filter = "hold"; Refresh(); }, "wo"));
         FilterBar.Children.Add(chips);
 
         foreach (string error in service.Errors) Body.Children.Add(Ui.Chip(error, Level.Warn));
@@ -111,7 +111,7 @@ internal sealed class WorkOrdersView : PageBase
     private static UIElement HeaderRow()
     {
         var grid = Columns(); grid.Margin = new Thickness(10, 0, 10, 8);
-        string[] names = ["UNIT", "NUMBER", "TITLE", "STATUS", "PRIORITY", "DUE"];
+        string[] names = ["Unit", "Number", "Title", "Status", "Priority", "Due"];
         for (int i = 0; i < names.Length; i++) { var text = Ui.Text(names[i], "GcOverline"); Grid.SetColumn(text, i); grid.Children.Add(text); }
         return grid;
     }

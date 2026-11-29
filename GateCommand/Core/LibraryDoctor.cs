@@ -15,7 +15,7 @@ public sealed record Finding(Severity Severity, string Category, string Title, s
         FixAction.OpenUnitDrawings => "Open drawing",
         FixAction.OpenUnitParts => "Open parts",
         FixAction.LinkMaintainX => "Link in MaintainX",
-        FixAction.OpenSetup => "Open plant setup",
+        FixAction.OpenSetup => "Open Plant Setup",
         FixAction.OpenPublishing => "Open QR publishing",
         _ => ""
     };

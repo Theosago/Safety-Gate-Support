@@ -96,7 +96,7 @@ public partial class UnitView : UserControl, IPage
     // ===== Header =====
     private void BuildHeader()
     {
-        AreaText.Text = _item.Area.ToUpperInvariant();
+        AreaText.Text = _item.Area;
         TitleText.Text = _item.Title;
         SubtitleText.Text = UnitItem.Join(" · ", _item.Gate.Location, _item.Gate.ManufacturerDisplay == "Unspecified" ? "" : _item.Gate.ManufacturerDisplay, _item.Gate.Model, _item.Unit.DisplayName.Contains(" - ") ? "" : _item.Unit.DisplayName);
         HeaderInitials.Text = _item.Initials;
@@ -119,11 +119,11 @@ public partial class UnitView : UserControl, IPage
         else if (health?.MaintainXAssetId is not null) Chips.Children.Add(Ui.Chip("MaintainX linked", Level.Good, ""));
         if (_shell.Library.IsOffline) Chips.Children.Add(Ui.Chip("Offline copy · read-only", Level.Warn, ""));
 
-        WorkOrdersButton.Content = orders.Count > 0 ? $"Work orders ({orders.Count})" : "Work orders";
+        WorkOrdersButton.Content = orders.Count > 0 ? $"Work orders ({orders.Count})" : "Work Orders";
         WorkOrdersButton.IsEnabled = Editable;
-        TabParts.Content = parts > 0 ? $"Spare parts ({parts})" : "Spare parts";
+        TabParts.Content = parts > 0 ? $"Spare Parts ({parts})" : "Spare Parts";
         int manuals = _snapshot?.ManualsFor(_item.Unit).Count ?? 0;
-        TabDocuments.Content = manuals > 0 ? $"Manuals & files ({manuals})" : "Manuals & files";
+        TabDocuments.Content = manuals > 0 ? $"Manuals & files ({manuals})" : "Manuals & Files";
     }
 
     private async Task LoadHeaderPhotoAsync()
@@ -163,7 +163,7 @@ public partial class UnitView : UserControl, IPage
     private void BuildWorkOrders()
     {
         WorkOrdersPanel.Children.Clear();
-        WorkOrdersPanel.Children.Add(Ui.Text("MAINTAINX WORK ORDERS", "GcOverline"));
+        WorkOrdersPanel.Children.Add(Ui.Text("MaintainX Work Orders", "GcOverline"));
         var health = _shell.Health?.For(_item.Id);
         var orders = _shell.WorkOrders.ForUnit(_item.Id);
         if (health?.MaintainXAssetId is null)
@@ -187,7 +187,7 @@ public partial class UnitView : UserControl, IPage
             row.Children.Add(meta);
             WorkOrdersPanel.Children.Add(row);
         }
-        var open = Ui.Btn(orders.Count > 5 ? $"See all {orders.Count}…" : "Open work orders…", "GcGhost", (_, _) => _shell.OpenMaintainX(_item), "");
+        var open = Ui.Btn(orders.Count > 5 ? $"See All {orders.Count}…" : "Open Work Orders…", "GcGhost", (_, _) => _shell.OpenMaintainX(_item), "");
         open.HorizontalAlignment = HorizontalAlignment.Left; open.Margin = new Thickness(-8, 6, 0, 0); open.IsEnabled = Editable;
         WorkOrdersPanel.Children.Add(open);
     }
@@ -195,7 +195,7 @@ public partial class UnitView : UserControl, IPage
     private void BuildQr()
     {
         QrPanel.Children.Clear();
-        QrPanel.Children.Add(Ui.Text("OPERATOR QR FOLDER", "GcOverline"));
+        QrPanel.Children.Add(Ui.Text("Operator QR Folder", "GcOverline"));
         var health = _shell.Health?.For(_item.Id);
         if (health is null || health.PublishLevel == Level.Unknown)
         {
@@ -207,12 +207,12 @@ public partial class UnitView : UserControl, IPage
             if (!string.IsNullOrWhiteSpace(health.PublishDetail)) QrPanel.Children.Add(Ui.Text(health.PublishDetail!, "GcMuted"));
             if (!string.IsNullOrWhiteSpace(health.FolderLink))
             {
-                var link = Ui.Btn("Open the unit's QR folder", "GcGhost", (_, _) => Ui.Open(OwnerWindow, health.FolderLink!), "");
+                var link = Ui.Btn("Open QR Folder", "GcGhost", (_, _) => Ui.Open(OwnerWindow, health.FolderLink!), "");
                 link.HorizontalAlignment = HorizontalAlignment.Left; link.Margin = new Thickness(-8, 2, 0, 0);
                 QrPanel.Children.Add(link);
             }
         }
-        var publish = Ui.Btn("Publish & print QR…", "GcGhost", (_, _) => _shell.OpenPublishing(_item.Id), "");
+        var publish = Ui.Btn("Publish & Print QR…", "GcGhost", (_, _) => _shell.OpenPublishing(_item.Id), "");
         publish.HorizontalAlignment = HorizontalAlignment.Left; publish.Margin = new Thickness(-8, 0, 0, 0); publish.IsEnabled = Editable;
         QrPanel.Children.Add(publish);
     }
@@ -260,8 +260,8 @@ public partial class UnitView : UserControl, IPage
             menu.Items.Add(item);
         }
         var current = Viewer.Current;
-        Add("Units covered / manage drawing files…", Editable && current?.Resource is { StorageMode: "Asset" }, ManageDrawings);
-        Add("Remove this guide PDF from the unit…", Editable && current?.GuideUnitIds is not null, () => _ = RemoveGuideAsync());
+        Add("Units Covered and Drawing Files…", Editable && current?.Resource is { StorageMode: "Asset" }, ManageDrawings);
+        Add("Remove Guide PDF from This Unit…", Editable && current?.GuideUnitIds is not null, () => _ = RemoveGuideAsync());
     }
 
     private async void Upload_Click(object sender, RoutedEventArgs e)
@@ -294,7 +294,7 @@ public partial class UnitView : UserControl, IPage
                 return;
             }
             var upload = new ResourceWindow(data, gate, unit, resource) { Owner = OwnerWindow };
-            ShowOverlay(upload, replace ? "Upload a new revision" : "Upload a drawing pair", closable: false);
+            ShowOverlay(upload, replace ? "Upload New Revision" : "Upload Drawing Pair", closable: false);
             try
             {
                 var receipt = await upload.UploadDrawingPairAsync(replace ? selected!.Path : null);
@@ -501,20 +501,20 @@ public partial class UnitView : UserControl, IPage
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(actions, Dock.Right);
-        var check = Ui.Btn("Check stock", "GcGhost", (_, _) => { if (!_shell.Library.IsOffline) _ = _shell.Stock.RefreshAsync(_shell.Library.Primary, _snapshot.Parts); }, "");
+        var check = Ui.Btn("Check Stock", "GcGhost", (_, _) => { if (!_shell.Library.IsOffline) _ = _shell.Stock.RefreshAsync(_shell.Library.Primary, _snapshot.Parts); }, "");
         check.IsEnabled = Editable && !_shell.Stock.Busy;
-        var choose = Ui.Btn("Choose spare parts…", "PrimaryButton", (_, _) => ChooseParts(), "");
+        var choose = Ui.Btn("Choose Spare Parts…", "PrimaryButton", (_, _) => ChooseParts(), "");
         choose.IsEnabled = Editable && _snapshot.Parts.Count > 0; choose.Margin = new Thickness(8, 0, 0, 0);
         actions.Children.Add(check); actions.Children.Add(choose);
         header.Children.Add(actions);
         var titles = new StackPanel();
-        titles.Children.Add(Ui.Text("Spare parts for this unit", "GcH2"));
+        titles.Children.Add(Ui.Text("Spare Parts", "GcH2"));
         titles.Children.Add(Ui.Text(_shell.Stock.Message.Length > 0 ? _shell.Stock.Message : "Bins and quantities come from the plant stockroom.", "GcMuted", new Thickness(0, 3, 0, 0)));
         header.Children.Add(titles);
         PartsContent.Children.Add(header);
         if (parts.Count == 0)
         {
-            PartsContent.Children.Add(Ui.Card(Ui.Empty("", "No spare parts chosen yet", "Use Choose spare parts to tick the parts used on this equipment. They also appear on the unit's QR spare-parts sheet.")));
+            PartsContent.Children.Add(Ui.Card(Ui.Empty("", "No spare parts chosen yet", "Click Choose Spare Parts to select the parts used on this equipment. They also appear on the unit's QR spare-parts sheet.")));
             return;
         }
         var list = new StackPanel();
@@ -564,7 +564,7 @@ public partial class UnitView : UserControl, IPage
         var options = _snapshot.Parts.OrderBy(p => p.Description).Select(p => new AssignmentPickerWindow.Option(p.Id, p.Description,
             UnitItem.Join(" · ", string.IsNullOrWhiteSpace(p.PartNumber) ? "" : "Item " + p.PartNumber, p.LocationValue.Length > 0 ? "Bin " + p.LocationValue : ""))).ToList();
         var siblings = _snapshot.UnitsOf(_item.Gate.Id);
-        var picked = AssignmentPickerWindow.Show(OwnerWindow, "Spare parts for " + _item.Title, "Tick the parts used on this equipment.", options, current, _item.Unit.UnitDisplay, _item.AssetLabel, siblings.Count);
+        var picked = AssignmentPickerWindow.Show(OwnerWindow, "Spare parts for " + _item.Title, "Select the parts used on this equipment.", options, current, _item.Unit.UnitDisplay, _item.AssetLabel, siblings.Count);
         if (picked is null) return;
         var targets = picked.WholeAsset ? siblings.Select(u => u.Id).ToList() : [_item.Id];
         try
@@ -586,14 +586,14 @@ public partial class UnitView : UserControl, IPage
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(actions, Dock.Right);
-        var import = Ui.Btn("Import documents…", "GcGhost", (_, _) => ImportDocuments(), ""); import.IsEnabled = Editable;
-        var choose = Ui.Btn("Choose manuals…", "PrimaryButton", (_, _) => ChooseManuals(), ""); choose.IsEnabled = Editable && _snapshot.Manuals.Count > 0; choose.Margin = new Thickness(8, 0, 0, 0);
+        var import = Ui.Btn("Import Documents…", "GcGhost", (_, _) => ImportDocuments(), ""); import.IsEnabled = Editable;
+        var choose = Ui.Btn("Choose Manuals…", "PrimaryButton", (_, _) => ChooseManuals(), ""); choose.IsEnabled = Editable && _snapshot.Manuals.Count > 0; choose.Margin = new Thickness(8, 0, 0, 0);
         actions.Children.Add(import); actions.Children.Add(choose);
         header.Children.Add(actions);
-        header.Children.Add(Ui.Text("Manuals and documents", "GcH2"));
+        header.Children.Add(Ui.Text("Manuals and Documents", "GcH2"));
         DocumentsContent.Children.Add(header);
         if (manuals.Count == 0)
-            DocumentsContent.Children.Add(Ui.Card(Ui.Empty("", "No manuals chosen for this unit", "Import PDF or Word documents, then use Choose manuals to tick the ones used on this equipment.")));
+            DocumentsContent.Children.Add(Ui.Card(Ui.Empty("", "No manuals chosen for this unit", "Import PDF or Word documents, then click Choose Manuals to select the ones used on this equipment.")));
         else
         {
             var list = new StackPanel();
@@ -616,13 +616,13 @@ public partial class UnitView : UserControl, IPage
             DocumentsContent.Children.Add(Ui.Card(list));
         }
 
-        DocumentsContent.Children.Add(Ui.Text("Files on this asset", "GcH2", new Thickness(0, 26, 0, 12)));
+        DocumentsContent.Children.Add(Ui.Text("Files on This Asset", "GcH2", new Thickness(0, 26, 0, 12)));
         var tiles = new WrapPanel();
-        tiles.Children.Add(ToolTile("", "All unit files", "Drawings, configurations, PLC programs and photos linked to this unit.", Editable, () =>
+        tiles.Children.Add(ToolTile("", "All Unit Files", "Drawings, configurations, PLC programs and photos linked to this unit.", Editable, () =>
             new UnitFilesWindow(Data, _item.Gate, _item.Unit, _snapshot.Resources) { Owner = OwnerWindow }.ShowDialog()));
-        tiles.Children.Add(ToolTile("", "Software & configuration", "Large source files, ZIPs and vendor software assigned to units.", Editable, () =>
+        tiles.Children.Add(ToolTile("", "Software & Configuration", "Large source files, ZIPs and vendor software assigned to units.", Editable, () =>
             new SupportLibraryWindow(Data, _item.Gate, _item.Unit) { Owner = OwnerWindow }.ShowDialog()));
-        tiles.Children.Add(ToolTile("", "Asset folder", "Open this asset's folder on the shared library in File Explorer.", true, () =>
+        tiles.Children.Add(ToolTile("", "Asset Folder", "Open this asset's folder on the shared library in File Explorer.", true, () =>
             Ui.OpenFolder(OwnerWindow, Data.Resolve(Data.GateRoot(_item.Gate)))));
         DocumentsContent.Children.Add(tiles);
     }
@@ -633,7 +633,7 @@ public partial class UnitView : UserControl, IPage
         var current = DataService.ManualIdsFor(_item.Unit, _snapshot.Manuals);
         var options = _snapshot.Manuals.OrderBy(m => m.Title).Select(m => new AssignmentPickerWindow.Option(m.Id, m.Title, UnitItem.Join(" · ", m.Manufacturer, m.Model))).ToList();
         var siblings = _snapshot.UnitsOf(_item.Gate.Id);
-        var picked = AssignmentPickerWindow.Show(OwnerWindow, "Manuals for " + _item.Title, "Tick the manuals and documents used on this equipment.", options, current, _item.Unit.UnitDisplay, _item.AssetLabel, siblings.Count);
+        var picked = AssignmentPickerWindow.Show(OwnerWindow, "Manuals for " + _item.Title, "Select the manuals and documents used on this equipment.", options, current, _item.Unit.UnitDisplay, _item.AssetLabel, siblings.Count);
         if (picked is null) return;
         var targets = picked.WholeAsset ? siblings.Select(u => u.Id).ToList() : [_item.Id];
         try
@@ -657,7 +657,7 @@ public partial class UnitView : UserControl, IPage
             var result = await Task.Run(() => SupportLibraryService.ImportDocuments(data, files));
             string message = $"{result.Added} added, {result.Existing} already in the library.";
             if (result.Errors.Count > 0) MessageBox.Show(OwnerWindow, message + "\n\n" + string.Join("\n", result.Errors), "Import documents", MessageBoxButton.OK, MessageBoxImage.Warning);
-            else _shell.Notify(message + " Use Choose manuals to add them to this unit.", Level.Good);
+            else _shell.Notify(message + " Click Choose Manuals to add them to this unit.", Level.Good);
             await _shell.ReloadAsync();
         }
         catch (Exception error) { MessageBox.Show(OwnerWindow, "Documents were not imported: " + error.Message, "Gate Command"); }
@@ -685,18 +685,18 @@ public partial class UnitView : UserControl, IPage
     private void BuildTools()
     {
         ToolsContent.Children.Clear();
-        ToolsContent.Children.Add(Ui.Text("Equipment tools", "GcH2"));
+        ToolsContent.Children.Add(Ui.Text("Equipment Tools", "GcH2"));
         ToolsContent.Children.Add(Ui.Text(_shell.Library.IsOffline
             ? "Equipment tools need the shared library, because they read and save configuration files there."
             : "Connect to the unit's devices over USB, compare and upload configurations, and manage saved files.", "GcMuted", new Thickness(0, 3, 0, 16)));
         bool online = Editable;
         var tiles = new WrapPanel();
-        tiles.Children.Add(ToolTile("", "Signal column", "Siemens 8WD4 light column: see every input state, compare and upload the approved configuration with verification.", online, () => _ = OpenSignalColumnAsync()));
-        tiles.Children.Add(ToolTile("", "Safety scanner", "Hokuyo UAM read-only diagnostics over USB: status, faults and configuration record.", online, OpenScanner));
-        tiles.Children.Add(ToolTile("", "PLC files", "PLC programs and backups for this asset (DirectSOFT and others).", online, () =>
+        tiles.Children.Add(ToolTile("", "Signal Column", "Siemens 8WD4 light column: see every input state, compare and upload the approved configuration with verification.", online, () => _ = OpenSignalColumnAsync()));
+        tiles.Children.Add(ToolTile("", "Safety Scanner", "Hokuyo UAM read-only diagnostics over USB: status, faults and configuration record.", online, OpenScanner));
+        tiles.Children.Add(ToolTile("", "PLC Files", "PLC programs and backups for this asset (DirectSOFT and others).", online, () =>
             new PlcWindow(Data, _item.Gate, _item.Unit) { Owner = OwnerWindow }.ShowDialog()));
-        tiles.Children.Add(ToolTile("", "Scanner configuration files", "Saved scanner configurations and which units use them.", online, () => _ = OpenFilesAsync("Scanner Configurations")));
-        tiles.Children.Add(ToolTile("", "Light configuration files", "Saved .signal files and their PDFs, with unit links and archive.", online, () => _ = OpenFilesAsync(DataService.SignalCategory)));
+        tiles.Children.Add(ToolTile("", "Scanner Configuration Files", "Saved scanner configurations and which units use them.", online, () => _ = OpenFilesAsync("Scanner Configurations")));
+        tiles.Children.Add(ToolTile("", "Light Configuration Files", "Saved .signal files and their PDFs, with unit links and archive.", online, () => _ = OpenFilesAsync(DataService.SignalCategory)));
         ToolsContent.Children.Add(tiles);
     }
 
@@ -746,8 +746,8 @@ public partial class UnitView : UserControl, IPage
             RenderPdf = async (pdf, token) => (await DrawingPreviewService.RenderPdfAsync(await DrawingPreviewService.ReadAsync(pdf, token), 0, token)).Image,
             OpenFile = path => Ui.Open(OwnerWindow, path)
         };
-        HostTool(column, column.CreateEmbeddedView(OwnerWindow), "Signal column");
-        var upload = Ui.Btn("Upload configuration pair…", "PrimaryButton", (_, _) => _ = UploadSignalPairAsync(column), "");
+        HostTool(column, column.CreateEmbeddedView(OwnerWindow), "Signal Column");
+        var upload = Ui.Btn("Upload Configuration Pair…", "PrimaryButton", (_, _) => _ = UploadSignalPairAsync(column), "");
         upload.ToolTip = "Save a .signal file together with the PDF that shows its configuration";
         ToolActions.Children.Add(upload);
     }
@@ -799,7 +799,7 @@ public partial class UnitView : UserControl, IPage
     private void OpenScanner()
     {
         var scanner = new UamDiagnosticsWindow(Data, _item.Gate, _item.Unit);
-        HostTool(scanner, scanner.CreateEmbeddedView(OwnerWindow), "Safety scanner");
+        HostTool(scanner, scanner.CreateEmbeddedView(OwnerWindow), "Safety Scanner");
     }
 
     private async Task OpenFilesAsync(string category)
@@ -863,12 +863,12 @@ public partial class UnitView : UserControl, IPage
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Add("Identification photo…", true, () => Photo_Click(this, new RoutedEventArgs()));
-        Add("Edit this unit in Plant setup…", Editable, () => _shell.OpenSetup(_item.Id));
-        Add("Publish & print QR…", Editable, () => _shell.OpenPublishing(_item.Id));
+        Add("Identification Photo…", true, () => Photo_Click(this, new RoutedEventArgs()));
+        Add("Edit Unit in Plant Setup…", Editable, () => _shell.OpenSetup(_item.Id));
+        Add("Publish & Print QR…", Editable, () => _shell.OpenPublishing(_item.Id));
         var link = _shell.Health?.For(_item.Id)?.FolderLink;
-        Add("Open the unit's QR folder in the browser", !string.IsNullOrWhiteSpace(link), () => Ui.Open(OwnerWindow, link!));
-        Add("Show the asset folder in File Explorer", !_shell.Library.IsOffline, () => Ui.OpenFolder(OwnerWindow, Data.Resolve(Data.GateRoot(_item.Gate))));
+        Add("Open QR Folder in Browser", !string.IsNullOrWhiteSpace(link), () => Ui.Open(OwnerWindow, link!));
+        Add("Show Asset Folder in File Explorer", !_shell.Library.IsOffline, () => Ui.OpenFolder(OwnerWindow, Data.Resolve(Data.GateRoot(_item.Gate))));
         menu.Items.Add(new Separator());
         foreach (var sibling in (_snapshot?.UnitsOf(_item.Gate.Id) ?? Array.Empty<UnitItem>()).Where(s => s.Id != _item.Id))
             Add("Go to " + sibling.Unit.UnitDisplay, true, () => _shell.OpenUnit(sibling.Id));

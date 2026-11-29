@@ -7,16 +7,16 @@ internal sealed class DocumentsView : PageBase
 {
     private string _text = "";
 
-    public DocumentsView(IShell shell) : base(shell, "Manuals & files", "Manuals, vendor documents, help topics and common problems shared across the plant.")
+    public DocumentsView(IShell shell) : base(shell, "Manuals & Files", "Manuals, vendor documents, help topics and common problems shared across the plant.")
     {
         var search = SearchField("Title, manufacturer or model", text => { _text = text; Refresh(); });
         Actions.Children.Add(Labeled("Filter", search));
-        Actions.Children.Add(Ui.Btn("Software & configuration…", "GcGhost", (_, _) =>
+        Actions.Children.Add(Ui.Btn("Software & Configuration…", "GcGhost", (_, _) =>
         {
             if (!Shell.RequireEditable("the software library")) return;
             new SafetyGateSupport.SupportLibraryWindow(Shell.Library.Primary) { Owner = Shell.Owner }.ShowDialog();
         }, ""));
-        var import = Ui.Btn("Import documents…", "PrimaryButton", (_, _) => _ = ImportAsync(), "");
+        var import = Ui.Btn("Import Documents…", "PrimaryButton", (_, _) => _ = ImportAsync(), "");
         import.Margin = new Thickness(8, 0, 0, 0);
         Actions.Children.Add(import);
     }

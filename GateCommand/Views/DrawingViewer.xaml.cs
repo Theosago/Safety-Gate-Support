@@ -52,7 +52,7 @@ public partial class DrawingViewer : UserControl
         {
             Clear();
             ShowMessage("", "No electrical drawing yet", "Generate the PDF from CAD, then upload the PDF and its DWG together. You choose which units the print covers.",
-                shell.Library.CanEdit ? "Upload drawing…" : null, () => UploadRequested?.Invoke());
+                shell.Library.CanEdit ? "Upload Drawing…" : null, () => UploadRequested?.Invoke());
             PairText.Text = "No drawing assigned to this unit."; PairGlyph.Text = ""; PairGlyph.Foreground = Ui.Res("InkSubtle");
             CoverageText.Text = "";
             FileChanged?.Invoke(null);
@@ -93,7 +93,7 @@ public partial class DrawingViewer : UserControl
         string extension = Path.GetExtension(file.Path).ToLowerInvariant();
         if (CadExtensions.Contains(extension))
         {
-            ShowMessage("", "CAD drawing", "This file needs the CAD viewer installed on this PC. Upload its PDF with it to view it here.", "Open in CAD viewer", () => Ui.Open(Window.GetWindow(this)!, file.Path));
+            ShowMessage("", "CAD drawing", "This file needs the CAD viewer installed on this PC. Upload its PDF with it to view it here.", "Open in CAD Viewer", () => Ui.Open(Window.GetWindow(this)!, file.Path));
             return;
         }
         await RenderAsync(0, reset: true);
@@ -138,7 +138,7 @@ public partial class DrawingViewer : UserControl
             if (path == _path && !token.IsCancellationRequested)
             {
                 Sheet.Visibility = Visibility.Collapsed;
-                ShowMessage("", "The drawing preview is unavailable", error.Message + " You can still open the file in the installed viewer.", "Open file", () => Ui.Open(Window.GetWindow(this)!, path));
+                ShowMessage("", "The drawing preview is unavailable", error.Message + " You can still open the file in the installed viewer.", "Open File", () => Ui.Open(Window.GetWindow(this)!, path));
             }
         }
         finally { if (ReferenceEquals(_render, source)) Busy.Visibility = Visibility.Collapsed; }
@@ -393,7 +393,7 @@ public partial class DrawingViewer : UserControl
         if (path != _path) return;
         _revisions = found;
         RevisionsButton.IsEnabled = found.Count > 0;
-        RevisionsText.Text = found.Count == 0 ? "No earlier revisions" : found.Count == 1 ? "1 earlier revision" : $"{found.Count} earlier revisions";
+        RevisionsText.Text = found.Count == 0 ? "No Earlier Revisions" : found.Count == 1 ? "1 Earlier Revision" : $"{found.Count} Earlier Revisions";
     }
 
     // Archive folders are named "yyyy-MM-dd HHmmssfff-xxxxxx"; older single-file archives end in " - yyyy-MM-dd HHmmssfff".
@@ -449,9 +449,9 @@ public partial class DrawingViewer : UserControl
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Add("Save a copy of the PDF…", _path.Length > 0, () => SaveCopy(_path));
-        Add("Open the DWG in CAD", _dwgPath is not null, () => Ui.Open(owner, _dwgPath!));
-        Add("Save a copy of the DWG…", _dwgPath is not null, () => SaveCopy(_dwgPath!));
+        Add("Save a Copy of the PDF…", _path.Length > 0, () => SaveCopy(_path));
+        Add("Open DWG in CAD Viewer", _dwgPath is not null, () => Ui.Open(owner, _dwgPath!));
+        Add("Save a Copy of the DWG…", _dwgPath is not null, () => SaveCopy(_dwgPath!));
         Add("Show in File Explorer", _path.Length > 0 && _shell?.Library.IsOffline == false, () => Ui.OpenFolder(owner, _path));
         if (ExtraMenu is { } extra) { menu.Items.Add(new Separator()); extra(menu); }
         menu.IsOpen = true;

@@ -14,33 +14,33 @@
     </Grid.ColumnDefinitions>
 
     <!-- ===== Navigation rail ===== -->
-    <Border Background="{DynamicResource GcRail}">
+    <Border Background="{DynamicResource GcRail}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0.5,0">
       <DockPanel LastChildFill="True">
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,22,16,22">
-          <Border Width="38" Height="38" CornerRadius="9" Background="#FFFFFF" Padding="4">
+          <Border Width="36" Height="36" CornerRadius="9" Background="#FFFFFF" Padding="4" BorderBrush="{DynamicResource Line}" BorderThickness="0.5">
             <Image Source="pack://application:,,,/SafetyGateSupport;component/Branding/SafetyGateSupport-512.png" RenderOptions.BitmapScalingMode="HighQuality"/>
           </Border>
           <StackPanel Margin="11,0,0,0" VerticalAlignment="Center">
-            <TextBlock Text="Gate Command" Foreground="White" FontSize="16.5" FontWeight="SemiBold" FontFamily="{StaticResource GcDisplay}"/>
+            <TextBlock Text="Gate Command" Foreground="{DynamicResource GcRailInk}" FontSize="16" FontWeight="Bold" FontFamily="{StaticResource GcDisplay}"/>
             <TextBlock Text="Safety gate engineering" Foreground="{DynamicResource GcRailMuted}" FontSize="11.5"/>
           </StackPanel>
         </StackPanel>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,16">
           <Button x:Name="PublishButton" Style="{StaticResource GcRailAction}" Click="Publish_Click" ToolTip="Publish unit guides to Google Drive and print QR labels">
-            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE72D;" FontSize="15" Width="22"/><TextBlock Text="Publish &amp; print QR" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE72D;" FontSize="15" Width="22"/><TextBlock Text="Publish &amp; Print QR" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
           </Button>
           <Button x:Name="SetupButton" Style="{StaticResource GcRailAction}" Click="Setup_Click" ToolTip="Units, assets, parts, manuals and library settings (Ctrl+Alt+Shift+A)">
-            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE713;" FontSize="15" Width="22"/><TextBlock Text="Plant setup" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE713;" FontSize="15" Width="22"/><TextBlock Text="Plant Setup" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
           </Button>
-          <Button x:Name="ThemeButton" Style="{StaticResource GcRailAction}" Click="Theme_Click" ToolTip="Switch between light and dark">
-            <StackPanel Orientation="Horizontal"><TextBlock x:Name="ThemeGlyph" Style="{StaticResource GcIcon}" Text="&#xE708;" FontSize="15" Width="22"/><TextBlock x:Name="ThemeLabel" Text="Dark theme" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+          <Button x:Name="ThemeButton" Style="{StaticResource GcRailAction}" Click="Theme_Click" ToolTip="Switch between the light and dark appearance">
+            <StackPanel Orientation="Horizontal"><TextBlock x:Name="ThemeGlyph" Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE708;" FontSize="15" Width="22"/><TextBlock x:Name="ThemeLabel" Text="Dark Appearance" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
           </Button>
-          <Border Margin="20,12,16,0" Padding="12,10" CornerRadius="9" Background="{DynamicResource GcRailHover}">
+          <Border Margin="18,12,16,0" Padding="12,10" CornerRadius="10" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0.5">
             <StackPanel>
               <StackPanel Orientation="Horizontal">
                 <Ellipse x:Name="ConnectionDot" Width="8" Height="8" Fill="{DynamicResource InkSubtle}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="ConnectionTitle" Text="Connecting…" Foreground="White" FontSize="12.5" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                <TextBlock x:Name="ConnectionTitle" Text="Connecting…" Foreground="{DynamicResource Ink}" FontSize="12.5" FontWeight="SemiBold" Margin="8,0,0,0"/>
               </StackPanel>
               <TextBlock x:Name="ConnectionDetail" Text="" Foreground="{DynamicResource GcRailMuted}" FontSize="11" TextWrapping="Wrap" Margin="16,3,0,0"/>
             </StackPanel>
@@ -49,32 +49,32 @@
         </StackPanel>
 
         <StackPanel x:Name="NavPanel">
-          <TextBlock Text="WORKSPACE" Foreground="{DynamicResource GcRailMuted}" FontSize="10.5" FontWeight="SemiBold" Margin="24,0,0,6"/>
+          <TextBlock Text="Workspace" Foreground="{DynamicResource GcRailMuted}" FontSize="11.5" FontWeight="SemiBold" Margin="22,0,0,4"/>
           <RadioButton x:Name="NavHome" Tag="home" Style="{StaticResource GcNavButton}" Checked="Nav_Checked">
-            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE80F;" Width="22"/><TextBlock Text="Overview" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE80F;" Width="22"/><TextBlock Text="Overview" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
           </RadioButton>
           <RadioButton x:Name="NavUnits" Tag="units" Style="{StaticResource GcNavButton}" Checked="Nav_Checked">
-            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xECA5;" Width="22"/><TextBlock Text="Units" Margin="10,0,0,0" VerticalAlignment="Center"/><TextBlock x:Name="UnitsCount" Margin="8,0,0,0" Foreground="{DynamicResource GcRailMuted}" VerticalAlignment="Center" FontSize="12"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xECA5;" Width="22"/><TextBlock Text="Units" Margin="10,0,0,0" VerticalAlignment="Center"/><TextBlock x:Name="UnitsCount" Margin="8,0,0,0" Foreground="{DynamicResource GcRailMuted}" VerticalAlignment="Center" FontSize="12"/></StackPanel>
           </RadioButton>
           <RadioButton x:Name="NavWorkOrders" Tag="workorders" Style="{StaticResource GcNavButton}" Checked="Nav_Checked">
-            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE9D5;" Width="22"/><TextBlock Text="Work orders" Margin="10,0,0,0" VerticalAlignment="Center"/>
-              <Border x:Name="WorkOrdersBadge" Visibility="Collapsed" Margin="8,0,0,0" CornerRadius="8" Padding="6,0" Background="{DynamicResource GcBrand}" VerticalAlignment="Center"><TextBlock x:Name="WorkOrdersCount" Foreground="White" FontSize="11" FontWeight="SemiBold"/></Border>
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE9D5;" Width="22"/><TextBlock Text="Work Orders" Margin="10,0,0,0" VerticalAlignment="Center"/>
+              <Border x:Name="WorkOrdersBadge" Visibility="Collapsed" Margin="8,0,0,0" CornerRadius="8" Padding="6,0" Background="{DynamicResource GcRailMuted}" VerticalAlignment="Center"><TextBlock x:Name="WorkOrdersCount" Foreground="White" FontSize="11" FontWeight="SemiBold"/></Border>
             </StackPanel>
           </RadioButton>
           <RadioButton x:Name="NavParts" Tag="parts" Style="{StaticResource GcNavButton}" Checked="Nav_Checked">
-            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE7B8;" Width="22"/><TextBlock Text="Parts &amp; stock" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE7B8;" Width="22"/><TextBlock Text="Parts &amp; Stock" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
           </RadioButton>
           <RadioButton x:Name="NavDocuments" Tag="documents" Style="{StaticResource GcNavButton}" Checked="Nav_Checked">
-            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE8F1;" Width="22"/><TextBlock Text="Manuals &amp; files" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE8F1;" Width="22"/><TextBlock Text="Manuals &amp; Files" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
           </RadioButton>
-          <TextBlock Text="LIBRARY" Foreground="{DynamicResource GcRailMuted}" FontSize="10.5" FontWeight="SemiBold" Margin="24,18,0,6"/>
+          <TextBlock Text="Library" Foreground="{DynamicResource GcRailMuted}" FontSize="11.5" FontWeight="SemiBold" Margin="22,16,0,4"/>
           <RadioButton x:Name="NavDoctor" Tag="doctor" Style="{StaticResource GcNavButton}" Checked="Nav_Checked">
-            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE95E;" Width="22"/><TextBlock Text="Library Doctor" Margin="10,0,0,0" VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE95E;" Width="22"/><TextBlock Text="Library Doctor" Margin="10,0,0,0" VerticalAlignment="Center"/>
               <Border x:Name="DoctorBadge" Visibility="Collapsed" Margin="8,0,0,0" CornerRadius="8" Padding="6,0" Background="{DynamicResource GcWarn}" VerticalAlignment="Center"><TextBlock x:Name="DoctorCount" Foreground="White" FontSize="11" FontWeight="SemiBold"/></Border>
             </StackPanel>
           </RadioButton>
           <RadioButton x:Name="NavActivity" Tag="activity" Style="{StaticResource GcNavButton}" Checked="Nav_Checked">
-            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE81C;" Width="22"/><TextBlock Text="Activity" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE81C;" Width="22"/><TextBlock Text="Activity" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
           </RadioButton>
         </StackPanel>
       </DockPanel>
@@ -88,7 +88,7 @@
         <RowDefinition Height="*"/>
       </Grid.RowDefinitions>
 
-      <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="20,12,20,12">
+      <Border Background="{DynamicResource AppBackground}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,0.5" Padding="20,12,20,12">
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto"/>
@@ -99,18 +99,18 @@
           <Button x:Name="SearchLauncher" Grid.Column="1" HorizontalAlignment="Left" MaxWidth="640" MinWidth="420" Cursor="IBeam" Click="SearchLauncher_Click" Focusable="True">
             <Button.Template>
               <ControlTemplate TargetType="Button">
-                <Border x:Name="Box" Background="{DynamicResource SurfaceAlt}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="9" Height="38" Padding="12,0">
+                <Border x:Name="Box" Background="{DynamicResource GcTrack}" BorderBrush="Transparent" BorderThickness="2" CornerRadius="9" Height="36" Padding="10,0">
                   <Grid>
                     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                     <TextBlock Style="{StaticResource GcIcon}" Text="&#xE721;" Foreground="{DynamicResource InkSubtle}" FontSize="14"/>
-                    <TextBlock Grid.Column="1" Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource InkSubtle}" FontSize="13.5" Text="Search units, drawings, parts, manuals or type a command…" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Grid.Column="1" Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource InkSubtle}" FontSize="13.5" Text="Search" TextTrimming="CharacterEllipsis"/>
                     <Border Grid.Column="2" CornerRadius="5" BorderBrush="{DynamicResource LineStrong}" BorderThickness="1" Padding="6,1" VerticalAlignment="Center">
                       <TextBlock Text="Ctrl K" FontSize="11" Foreground="{DynamicResource InkMuted}"/>
                     </Border>
                   </Grid>
                 </Border>
                 <ControlTemplate.Triggers>
-                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource LineStrong}"/></Trigger>
+                  <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Box" Property="Background" Value="{DynamicResource GcButtonHover}"/></Trigger>
                   <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource FocusRing}"/></Trigger>
                 </ControlTemplate.Triggers>
               </ControlTemplate>
@@ -152,7 +152,7 @@
 
     <!-- ===== Command palette ===== -->
     <Grid x:Name="Palette" Grid.ColumnSpan="2" Visibility="Collapsed" Background="{DynamicResource GcScrim}" MouseDown="PaletteScrim_MouseDown">
-      <Border Width="720" VerticalAlignment="Top" Margin="0,74,0,0" Background="{DynamicResource Surface}" CornerRadius="12" BorderBrush="{DynamicResource Line}" BorderThickness="1" MouseDown="PaletteCard_MouseDown">
+      <Border Width="680" VerticalAlignment="Top" Margin="0,90,0,0" Background="{DynamicResource Surface}" CornerRadius="14" BorderBrush="{DynamicResource Line}" BorderThickness="1" MouseDown="PaletteCard_MouseDown">
         <Border.Effect><DropShadowEffect BlurRadius="32" ShadowDepth="6" Opacity="0.28"/></Border.Effect>
         <DockPanel>
           <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="18,14">
@@ -160,11 +160,11 @@
               <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
               <TextBlock Style="{StaticResource GcIcon}" Text="&#xE721;" Foreground="{DynamicResource InkSubtle}" FontSize="16"/>
               <TextBox x:Name="PaletteBox" Grid.Column="1" Margin="12,0,0,0" Style="{StaticResource GcSearchBox}" FontSize="16" TextChanged="PaletteBox_TextChanged" PreviewKeyDown="PaletteBox_PreviewKeyDown"/>
-              <TextBlock x:Name="PaletteHint" Grid.Column="1" Margin="14,0,0,0" IsHitTestVisible="False" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource InkSubtle}" Text="Asset number, unit, drawing, part, manual, or a command"/>
+              <TextBlock x:Name="PaletteHint" Grid.Column="1" Margin="14,0,0,0" IsHitTestVisible="False" VerticalAlignment="Center" FontSize="16" Foreground="{DynamicResource InkSubtle}" Text="Search units, drawings, parts, manuals and commands"/>
             </Grid>
           </Border>
           <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="18,8" Background="{DynamicResource SurfaceAlt}" CornerRadius="0,0,12,12">
-            <TextBlock x:Name="PaletteFooter" Style="{StaticResource GcCaption}" Text="↑↓ to move · Enter to open · Esc to close"/>
+            <TextBlock x:Name="PaletteFooter" Style="{StaticResource GcCaption}" Text="↑↓ to move · Return to open · Esc to close"/>
           </Border>
           <ListBox x:Name="PaletteList" MaxHeight="460" BorderThickness="0" Background="Transparent" Padding="6" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                    MouseUp="PaletteList_MouseUp" KeyDown="PaletteList_KeyDown">
@@ -172,7 +172,7 @@
               <DataTemplate>
                 <Grid Margin="4,4">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                  <Border Width="28" Height="28" CornerRadius="7" Background="{DynamicResource AccentSoft}">
+                  <Border Width="28" Height="28" CornerRadius="7" Background="{DynamicResource GcNeutralSoft}">
                     <TextBlock Style="{StaticResource GcIcon}" Text="{Binding Glyph}" Foreground="{DynamicResource AccentInk}" FontSize="13"/>
                   </Border>
                   <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">

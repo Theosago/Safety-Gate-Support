@@ -101,7 +101,7 @@ public static class HealthScanner
             {
                 link = unit.Folder?.Link;
                 notesError = unit.NotesError; partsError = unit.SparePartsError;
-                if (!string.IsNullOrWhiteSpace(unit.Error)) { publish = "Publish error"; level = Level.Bad; detail = unit.Error; }
+                if (!string.IsNullOrWhiteSpace(unit.Error)) { publish = "Publishing failed"; level = Level.Bad; detail = unit.Error; }
                 else if (unit.Paused) { publish = "Publishing paused"; level = Level.Info; }
                 else if (unit.Folder is null) { publish = "Not published"; level = Level.Warn; }
                 else if (unit.Folder.Pending) { publish = "Publishing…"; level = Level.Info; }

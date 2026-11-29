@@ -72,7 +72,7 @@ internal sealed class ActivityView : PageBase
             {
                 day = local.Date;
                 string label = day == DateTime.Today ? "Today" : day == DateTime.Today.AddDays(-1) ? "Yesterday" : local.ToString("dddd, MMMM d, yyyy", CultureInfo.CurrentCulture);
-                panel.Children.Add(Ui.Text(label.ToUpperInvariant(), "GcOverline", new Thickness(0, panel.Children.Count == 0 ? 0 : 14, 0, 6)));
+                panel.Children.Add(Ui.Text(label, "GcOverline", new Thickness(0, panel.Children.Count == 0 ? 0 : 14, 0, 6)));
             }
             var grid = new Grid { Margin = new Thickness(0, 0, 0, compact ? 8 : 10) };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(compact ? 70 : 76) });

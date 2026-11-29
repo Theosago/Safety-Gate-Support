@@ -78,7 +78,7 @@ public partial class ShellWindow : Window, IShell
             RefreshPage();
             if (!loaded)
             {
-                ShowBanner(Level.Bad, "No library is connected", Library.LastError ?? "Choose the shared library folder in Plant setup.", "Open plant setup", () => OpenSetup());
+                ShowBanner(Level.Bad, "No library is connected", Library.LastError ?? "Choose the shared library folder in Plant setup.", "Open Plant Setup", () => OpenSetup());
                 return;
             }
             if (Library.IsOffline)
@@ -87,7 +87,7 @@ public partial class ShellWindow : Window, IShell
                 ShowBanner(Level.Warn, "Working from the offline copy",
                     (Library.LastError ?? "The shared library cannot be reached.") +
                     (meta is null ? "" : $" Showing drawings, photos, notes and parts saved {TimeText.Ago(meta.SyncedUtc)}. Editing is turned off until the shared library is back."),
-                    "Try again", () => _ = ReloadAsync());
+                    "Try Again", () => _ = ReloadAsync());
             }
             var source = new CancellationTokenSource();
             _background = source;
@@ -253,7 +253,7 @@ public partial class ShellWindow : Window, IShell
         }
         else if (Library.IsOffline)
         {
-            ConnectionDot.Fill = Ui.Res("GcWarn"); ConnectionTitle.Text = "Offline copy";
+            ConnectionDot.Fill = Ui.Res("GcWarn"); ConnectionTitle.Text = "Offline Copy";
             ConnectionDetail.Text = Library.OfflineMeta is { } meta ? "Saved " + TimeText.Ago(meta.SyncedUtc) : "Read-only";
         }
         else
@@ -334,7 +334,7 @@ public partial class ShellWindow : Window, IShell
     private void ApplyThemeLabels()
     {
         ThemeGlyph.Text = State.Dark ? "" : "";
-        ThemeLabel.Text = State.Dark ? "Light theme" : "Dark theme";
+        ThemeLabel.Text = State.Dark ? "Light Appearance" : "Dark Appearance";
     }
 
     private void Shell_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -393,7 +393,7 @@ public partial class ShellWindow : Window, IShell
                 .Select(id => snapshot?.Find(id)).Where(i => i is not null).Take(6)
                 .Select(i => new SearchHit(HitKind.Unit, i!.Title, (State.IsPinned(i.Id) ? "Pinned · " : "Recent · ") + i.AreaAndLocation, i.Id));
             hits = recent.Concat(Commands().Take(8)).ToList();
-            PaletteFooter.Text = "Type an asset number like 1225 10, a drawing name, a part, or a command · Enter to open · Esc to close";
+            PaletteFooter.Text = "Type an asset number like 1225 10, a drawing name, a part, or a command · Return to open · Esc to close";
         }
         else
         {
@@ -449,19 +449,19 @@ public partial class ShellWindow : Window, IShell
 
     private static IEnumerable<SearchHit> Commands() =>
     [
-        new(HitKind.Command, "Go to overview", "Plant dashboard", CommandId: "go:home"),
-        new(HitKind.Command, "Browse all units", "Photo gallery by area", CommandId: "go:units"),
-        new(HitKind.Command, "Open work orders", "MaintainX work orders across the plant", CommandId: "go:workorders"),
+        new(HitKind.Command, "Go to Overview", "Plant dashboard", CommandId: "go:home"),
+        new(HitKind.Command, "Browse All Units", "Photo gallery by area", CommandId: "go:units"),
+        new(HitKind.Command, "Open Work Orders", "MaintainX work orders across the plant", CommandId: "go:workorders"),
         new(HitKind.Command, "Run Library Doctor", "Find missing drawings, broken links and duplicates", CommandId: "go:doctor"),
-        new(HitKind.Command, "Parts and stock", "Spare parts catalog with stockroom quantities", CommandId: "go:parts"),
-        new(HitKind.Command, "Manuals and files", "Manuals, guides and software", CommandId: "go:documents"),
-        new(HitKind.Command, "Recent activity", "Who changed what in the library", CommandId: "go:activity"),
-        new(HitKind.Command, "Publish and print QR", "Google Drive unit guides and QR labels", CommandId: "publish"),
-        new(HitKind.Command, "Plant setup", "Units, assets, parts, manuals, library settings", CommandId: "setup"),
-        new(HitKind.Command, "Reload library", "Read the shared library again (F5)", CommandId: "reload"),
-        new(HitKind.Command, "Check stock again", "Ask the stockroom for current quantities", CommandId: "stock"),
-        new(HitKind.Command, "Switch theme", "Light or dark", CommandId: "theme"),
-        new(HitKind.Command, "Open shared library folder", "Show the library in File Explorer", CommandId: "folder"),
+        new(HitKind.Command, "Parts and Stock", "Spare parts catalog with stockroom quantities", CommandId: "go:parts"),
+        new(HitKind.Command, "Manuals and Files", "Manuals, guides and software", CommandId: "go:documents"),
+        new(HitKind.Command, "Recent Activity", "Who changed what in the library", CommandId: "go:activity"),
+        new(HitKind.Command, "Publish and Print QR", "Google Drive unit guides and QR labels", CommandId: "publish"),
+        new(HitKind.Command, "Plant Setup", "Units, assets, parts, manuals, library settings", CommandId: "setup"),
+        new(HitKind.Command, "Reload Library", "Read the shared library again (F5)", CommandId: "reload"),
+        new(HitKind.Command, "Check Stock Again", "Ask the stockroom for current quantities", CommandId: "stock"),
+        new(HitKind.Command, "Switch Appearance", "Light or dark appearance", CommandId: "theme"),
+        new(HitKind.Command, "Open Shared Library Folder", "Show the library in File Explorer", CommandId: "folder"),
     ];
 
     private void RunCommand(string id)

@@ -140,7 +140,7 @@ internal static class Ui
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         row.Children.Add(Icon(glyph ?? LevelGlyph(level), 12, LevelBrush(level)));
         row.Children.Add(new TextBlock { Text = text, Margin = new Thickness(6, 0, 0, 0), FontSize = 12, Foreground = LevelBrush(level), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-        return new Border { Child = row, Background = LevelSoft(level), CornerRadius = new CornerRadius(11), Padding = new Thickness(9, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6) };
+        return new Border { Child = row, Background = LevelSoft(level), CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 3, 9, 3), Margin = new Thickness(0, 0, 6, 6) };
     }
 
     public static TextBlock Text(string text, string style, Thickness? margin = null)

@@ -88,7 +88,7 @@ internal static class Tiles
     /// <summary>Photo tile for a unit with its drawing, QR and work-order status.</summary>
     public static Button Unit(UnitItem item, UnitHealth? health, int workOrders, bool pinned, Action open, double width = 236, double photoHeight = 148)
     {
-        var photo = new Border { Height = photoHeight, CornerRadius = new CornerRadius(9, 9, 0, 0), Background = Ui.Res("GcNeutralSoft") };
+        var photo = new Border { Height = photoHeight, CornerRadius = new CornerRadius(11.5, 11.5, 0, 0), Background = Ui.Res("GcNeutralSoft") };
         var initials = new TextBlock { Text = item.Initials, FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("InkSubtle"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         var photoGrid = new Grid();
         photoGrid.Children.Add(initials);
@@ -132,28 +132,36 @@ internal static class Tiles
         initials.Visibility = Visibility.Collapsed;
     }
 
-    /// <summary>A dashboard figure: icon, big number, label and a short explanation.</summary>
+    /// <summary>A dashboard figure: small coloured icon and label, a big number, and a short explanation.</summary>
     public static Button Kpi(string glyph, string value, string label, string detail, Level level, Action open)
     {
-        var grid = new Grid { Margin = new Thickness(18, 16, 18, 16) };
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var top = new DockPanel();
-        var icon = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(9), Background = Ui.LevelSoft(level) };
-        icon.Child = Ui.Icon(glyph, 15, level == Level.Unknown ? Ui.Res("InkMuted") : Ui.LevelBrush(level));
-        DockPanel.SetDock(icon, Dock.Right);
+        var stack = new StackPanel { Margin = new Thickness(16, 14, 16, 16) };
+        var top = new StackPanel { Orientation = Orientation.Horizontal };
+        var icon = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(7), Background = level == Level.Unknown ? Ui.Res("AccentBrush") : Ui.LevelBrush(level) };
+        icon.Child = Ui.Icon(glyph, 12, Brushes.White);
         top.Children.Add(icon);
-        var number = new TextBlock { Text = value, FontSize = 28, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("Ink"), FontFamily = (FontFamily)Application.Current.FindResource("GcDisplay") };
-        top.Children.Add(number);
-        grid.Children.Add(top);
-        var name = Ui.Text(label, "GcH3", new Thickness(0, 4, 0, 2)); Grid.SetRow(name, 1); grid.Children.Add(name);
+        var name = Ui.Text(label, "GcH3", new Thickness(8, 0, 0, 0)); name.VerticalAlignment = VerticalAlignment.Center; name.Foreground = Ui.Res("InkMuted");
+        top.Children.Add(name);
+        stack.Children.Add(top);
+        stack.Children.Add(new TextBlock { Text = value, FontSize = 32, FontWeight = FontWeights.Bold, Foreground = Ui.Res("Ink"), FontFamily = (FontFamily)Application.Current.FindResource("GcDisplay"), Margin = new Thickness(0, 8, 0, 2) });
         var caption = Ui.Text(detail, "GcCaption"); caption.TextWrapping = TextWrapping.Wrap; caption.TextTrimming = TextTrimming.None;
-        Grid.SetRow(caption, 2); grid.Children.Add(caption);
-        var button = new Button { Content = grid, Margin = new Thickness(0, 0, 14, 0), VerticalContentAlignment = VerticalAlignment.Top };
+        stack.Children.Add(caption);
+        var button = new Button { Content = stack, Margin = new Thickness(0, 0, 14, 14), VerticalContentAlignment = VerticalAlignment.Top };
         button.SetResourceReference(FrameworkElement.StyleProperty, "GcCardButton");
         button.Click += (_, _) => open();
         return button;
+    }
+
+    /// <summary>Equal-width tiles that wrap to fewer columns when the window is narrow.</summary>
+    public static System.Windows.Controls.Primitives.UniformGrid Responsive(double minTileWidth, int maxColumns)
+    {
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = maxColumns, Margin = new Thickness(0, 0, -14, 0) };
+        grid.SizeChanged += (_, e) =>
+        {
+            int columns = Math.Clamp((int)(e.NewSize.Width / minTileWidth), 1, maxColumns);
+            if (grid.Columns != columns) grid.Columns = columns;
+        };
+        return grid;
     }
 
     public static Button Row(UIElement content, Action click, string? tooltip = null)

@@ -8,7 +8,7 @@ internal sealed class PartsView : PageBase
     private string? _expanded;
     private bool _scrollToExpanded;
 
-    public PartsView(IShell shell, string? partId) : base(shell, "Parts & stock", "")
+    public PartsView(IShell shell, string? partId) : base(shell, "Parts & Stock", "")
     {
         _expanded = partId;
         _scrollToExpanded = partId is not null;
@@ -20,7 +20,7 @@ internal sealed class PartsView : PageBase
             StockService.SetPlant(Shell.Library.Primary, chosen);
             if (Shell.Library.Current is { } snapshot && !Shell.Library.IsOffline) _ = Shell.Stock.RefreshAsync(Shell.Library.Primary, snapshot.Parts);
         };
-        var check = Ui.Btn("Check stock", "GcGhost", (_, _) =>
+        var check = Ui.Btn("Check Stock", "GcGhost", (_, _) =>
         {
             if (Shell.Library.Current is { } snapshot && !Shell.Library.IsOffline) _ = Shell.Stock.RefreshAsync(Shell.Library.Primary, snapshot.Parts);
         }, "");
@@ -41,11 +41,11 @@ internal sealed class PartsView : PageBase
         int outOfStock = snapshot.Parts.Count(p => p.AvailableQuantity is <= 0m);
         int unknown = snapshot.Parts.Count(p => p.AvailableQuantity is null);
         int noBin = snapshot.Parts.Count(p => p.LocationValue.Length == 0 && p.InventoryLocation.Length == 0);
-        chips.Children.Add(FilterChip($"Used on units ({used})", _filter == "used", () => Set("used"), "parts"));
-        chips.Children.Add(FilterChip($"All parts ({snapshot.Parts.Count})", _filter == "all", () => Set("all"), "parts"));
-        chips.Children.Add(FilterChip($"Out of stock ({outOfStock})", _filter == "out", () => Set("out"), "parts"));
-        chips.Children.Add(FilterChip($"Stock unknown ({unknown})", _filter == "unknown", () => Set("unknown"), "parts"));
-        chips.Children.Add(FilterChip($"No bin ({noBin})", _filter == "nobin", () => Set("nobin"), "parts"));
+        chips.Children.Add(FilterChip($"Used on Units ({used})", _filter == "used", () => Set("used"), "parts"));
+        chips.Children.Add(FilterChip($"All Parts ({snapshot.Parts.Count})", _filter == "all", () => Set("all"), "parts"));
+        chips.Children.Add(FilterChip($"Out of Stock ({outOfStock})", _filter == "out", () => Set("out"), "parts"));
+        chips.Children.Add(FilterChip($"Stock Unknown ({unknown})", _filter == "unknown", () => Set("unknown"), "parts"));
+        chips.Children.Add(FilterChip($"No Bin ({noBin})", _filter == "nobin", () => Set("nobin"), "parts"));
         FilterBar.Children.Add(chips);
 
         IEnumerable<PartRecord> parts = _filter switch
@@ -115,7 +115,7 @@ internal sealed class PartsView : PageBase
         if (!string.IsNullOrWhiteSpace(part.StockroomDescription)) panel.Children.Add(Ui.Text(part.StockroomDescription, "GcBody", new Thickness(0, 0, 0, 6)));
         if (!string.IsNullOrWhiteSpace(part.NotesDisplay)) panel.Children.Add(Ui.Text(part.NotesDisplay.Trim(), "GcMuted", new Thickness(0, 0, 0, 6)));
         var units = snapshot.UnitsUsing(part);
-        panel.Children.Add(Ui.Text(units.Count == 0 ? "No unit uses this part yet. Choose it from a unit's Spare parts tab." : "USED ON", "GcOverline"));
+        panel.Children.Add(Ui.Text(units.Count == 0 ? "No unit uses this part yet. Choose it from a unit's Spare parts tab." : "Used On", "GcOverline"));
         var wrap = new WrapPanel();
         foreach (var unit in units)
         {
@@ -128,7 +128,7 @@ internal sealed class PartsView : PageBase
         if (!string.IsNullOrWhiteSpace(part.DocumentPath))
         {
             string path = Shell.Library.Data.Resolve(part.DocumentPath);
-            var doc = Ui.Btn("Open part document", "GcGhost", (_, _) => Ui.Open(Shell.Owner, path), "");
+            var doc = Ui.Btn("Open Part Document", "GcGhost", (_, _) => Ui.Open(Shell.Owner, path), "");
             doc.HorizontalAlignment = HorizontalAlignment.Left;
             panel.Children.Add(doc);
         }

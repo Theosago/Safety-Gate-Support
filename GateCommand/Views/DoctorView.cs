@@ -11,7 +11,7 @@ internal sealed class DoctorView : PageBase
     public DoctorView(IShell shell) : base(shell, "Library Doctor",
         "A read-only check of the shared library. Nothing is changed: each finding opens the place where it is fixed.")
     {
-        Actions.Children.Add(Ui.Btn("Run check now", "PrimaryButton", (_, _) => _ = RunAsync(), ""));
+        Actions.Children.Add(Ui.Btn("Run Check", "PrimaryButton", (_, _) => _ = RunAsync(), ""));
     }
 
     public override bool CanLeave() { _running?.Cancel(); return true; }
@@ -54,7 +54,7 @@ internal sealed class DoctorView : PageBase
         }
         SubtitleBlock.Text = $"Checked {report.UnitsChecked} units and {report.FilesChecked} files {TimeText.Ago(report.RunUtc)}. Read-only: nothing was changed.";
 
-        var summary = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = 3, Margin = new Thickness(0, 0, -14, 18) };
+        var summary = Tiles.Responsive(200, 3);
         summary.Children.Add(Tiles.Kpi(Ui.LevelGlyph(Level.Bad), report.Problems.ToString(), "Problems", "Things that stop someone finding or trusting a file.", report.Problems > 0 ? Level.Bad : Level.Good, () => { _category = ""; Refresh(); }));
         summary.Children.Add(Tiles.Kpi(Ui.LevelGlyph(Level.Warn), report.Warnings.ToString(), "Warnings", "Missing pieces worth fixing soon.", report.Warnings > 0 ? Level.Warn : Level.Good, () => { _category = ""; Refresh(); }));
         summary.Children.Add(Tiles.Kpi(Ui.LevelGlyph(Level.Info), report.Tips.ToString(), "Tips", "Clean-ups that make the library easier to keep current.", Level.Info, () => { _showTips = !_showTips; Refresh(); }));
@@ -67,7 +67,7 @@ internal sealed class DoctorView : PageBase
             string name = group.Key;
             chips.Children.Add(FilterChip($"{name} ({group.Count()})", _category == name, () => { _category = name; Refresh(); }, "doctor"));
         }
-        var tips = new CheckBox { Content = "Show tips", IsChecked = _showTips, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 6) };
+        var tips = new CheckBox { Content = "Show Tips", IsChecked = _showTips, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 6) };
         tips.Checked += (_, _) => { _showTips = true; Refresh(); };
         tips.Unchecked += (_, _) => { _showTips = false; Refresh(); };
         chips.Children.Add(tips);
