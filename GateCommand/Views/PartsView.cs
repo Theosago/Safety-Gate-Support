@@ -80,7 +80,7 @@ internal sealed class PartsView : PageBase
 
     private void Set(string filter) { _filter = filter; Refresh(); }
 
-    private UIElement Row(PartRecord part, LibrarySnapshot snapshot)
+    private FrameworkElement Row(PartRecord part, LibrarySnapshot snapshot)
     {
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
