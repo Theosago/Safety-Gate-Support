@@ -16,6 +16,9 @@ internal sealed class UnitsView : PageBase
         else if (!string.IsNullOrWhiteSpace(shell.State.LastArea)) _area = shell.State.LastArea;
         var search = SearchField("Filter by asset, unit, location or model", text => { _text = text; Refresh(); });
         Actions.Children.Add(Labeled("Filter", search));
+        var add = Ui.Btn("Add Asset…", "PrimaryButton", (_, _) => (Shell as ShellWindow)?.AddAsset(_area), "\uE710");
+        add.IsEnabled = shell.Library.CanEdit;
+        Actions.Children.Add(add);
         FilterBar.Children.Add(_areaChips);
         FilterBar.Children.Add(_statusChips);
     }

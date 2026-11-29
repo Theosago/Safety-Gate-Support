@@ -182,6 +182,26 @@ public partial class ShellWindow : Window, IShell
         if (Host.Content is HomeView or UnitView or UnitsView or PrintUpdatesView) RefreshPage();
     }
 
+    /// <summary>Adds any equipment by asset number, then opens it ready for its photo and drawing.</summary>
+    internal async void AddAsset(string preferredArea = "")
+    {
+        if (!RequireEditable("adding assets") || Library.Current is not { } snapshot) return;
+        var dialog = new AddAssetDialog(snapshot.Categories, preferredArea) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var data = Library.Primary;
+            var (_, unit) = await Task.Run(() => data.CreateWholeAsset(dialog.Area, dialog.AssetNumber, dialog.Manufacturer, dialog.What, dialog.Location));
+            await ReloadAsync();
+            OpenUnit(unit.Id);
+            Notify("Asset added. Click the photo area to add its identification photo, then upload its drawing.", Level.Good);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            MessageBox.Show(this, error.Message, "Add Asset", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
     public void ReportPrint(UnitItem unit)
     {
         if (!RequireEditable("reporting prints")) return;
@@ -509,6 +529,7 @@ public partial class ShellWindow : Window, IShell
         new(HitKind.Command, "Prints to Update", "Prints reported as not matching the equipment", CommandId: "go:prints"),
         new(HitKind.Command, "Recent Activity", "Who changed what in the library", CommandId: "go:activity"),
         new(HitKind.Command, "Publish and Print QR", "Google Drive unit guides and QR labels", CommandId: "publish"),
+        new(HitKind.Command, "Add Asset", "Add any equipment by asset number", CommandId: "addasset"),
         new(HitKind.Command, "Plant Setup", "Units, assets, parts, manuals, library settings", CommandId: "setup"),
         new(HitKind.Command, "Reload Library", "Read the shared library again (F5)", CommandId: "reload"),
         new(HitKind.Command, "Check Stock Again", "Ask the stockroom for current quantities", CommandId: "stock"),
@@ -524,6 +545,7 @@ public partial class ShellWindow : Window, IShell
             case "publish": OpenPublishing((Host.Content as UnitView)?.UnitId); break;
             case "setup": OpenSetup((Host.Content as UnitView)?.UnitId); break;
             case "reload": _ = ReloadAsync(); break;
+            case "addasset": AddAsset(); break;
             case "theme": Theme_Click(this, new RoutedEventArgs()); break;
             case "folder": Ui.OpenFolder(this, Library.Data.SharedRoot); break;
             case "stock":

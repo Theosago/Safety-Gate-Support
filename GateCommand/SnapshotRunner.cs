@@ -83,6 +83,21 @@ internal static class SnapshotRunner
                 "The QR folder's Report a print problem page has the tap target and the unit's link.");
         Check(shell.PrintRequests?.Requests.Count(r => !r.Resolved) == 2 && shell.OpenPrintRequests(fixture.Unit.Id).Count == 1, "Gate Command lists the open print reports.");
 
+        // ===== Any equipment, by asset number only =====
+        string firstArea = data.LoadCategories().First();
+        var (conveyorGate, conveyor) = data.CreateWholeAsset(firstArea, "9301", "", "Conveyor", "North dock");
+        bool duplicateRefused = false;
+        try { data.CreateWholeAsset(firstArea, "9301", "", "", ""); } catch (InvalidOperationException) { duplicateRefused = true; }
+        await shell.ReloadAsync();
+        await shell.BackgroundWork;
+        var added = shell.Library.Current!.Find(conveyor.Id);
+        Check(added is not null && added.Title == "Asset 9301" && added.Unit.IsWholeAsset, "An asset with only an asset number appears as \"Asset 9301\" with no unit number.");
+        Check(added is not null && shell.Library.Current!.PartsFor(added.Unit).Count == 0, "A new non-gate asset starts with no spare parts (no Safe2Cross parts).");
+        Check(!string.IsNullOrWhiteSpace(conveyorGate.AssetFolder) && data.LoadResources().Count(r => r.GateId == conveyorGate.Id && r.StorageMode == "Asset") == 3,
+            "The new asset gets its organized folder and drawing collections, so PDF + DWG uploads work right away.");
+        Check(duplicateRefused, "Adding the same asset number twice in one area is refused.");
+        Check(shell.Index.Query("9301 conveyor").FirstOrDefault()?.UnitId == conveyor.Id, "The new asset is searchable by number and type.");
+
         // ===== Pages =====
         await Capture(shell, "01-overview", () => shell.Navigate("home"));
         await Capture(shell, "02-units", () => shell.Navigate("units"));
@@ -106,6 +121,7 @@ internal static class SnapshotRunner
         await Capture(shell, "13-documents", () => shell.Navigate("documents"));
         await Capture(shell, "14-activity", () => shell.Navigate("activity"), settle: 1500);
         await Capture(shell, "19-prints-to-update", () => shell.Navigate("prints"));
+        await Capture(shell, "20-new-asset", () => shell.OpenUnit(conveyor.Id), settle: 1500);
         data.ResolvePrintRequest(fixture.Parsed[0].Id, "");
         await shell.RefreshPrintRequestsAsync();
         Check(shell.OpenPrintRequests(fixture.Unit.Id).Count == 0 && shell.PrintRequests?.Requests.Single(r => r.Id == fixture.Parsed[0].Id).Resolved == true, "Mark Updated closes the report for everyone.");
