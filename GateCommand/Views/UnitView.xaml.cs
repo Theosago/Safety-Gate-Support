@@ -63,6 +63,7 @@ public partial class UnitView : UserControl, IPage
         BuildFacts();
         BuildWorkOrders();
         BuildQr();
+        BuildPrintBanner();
         _ = LoadHeaderPhotoAsync();
         if (newSnapshot) _ = LoadDrawingsAsync();
         if (_tab == "parts") BuildParts();
@@ -217,6 +218,51 @@ public partial class UnitView : UserControl, IPage
         QrPanel.Children.Add(publish);
     }
 
+    // ===== Prints reported as needing an update =====
+    private void BuildPrintBanner()
+    {
+        PrintBanner.Children.Clear();
+        var open = _shell.OpenPrintRequests(_item.Id);
+        if (open.Count == 0) return;
+        var panel = new StackPanel();
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 6) };
+        title.Children.Add(Ui.Icon("\uE7BA", 14, Ui.Res("GcWarn")));
+        title.Children.Add(Ui.Text(open.Count == 1 ? "This print was reported as needing an update" : $"This print was reported as needing an update ({open.Count} reports)", "GcH3", new Thickness(8, 0, 0, 0)));
+        panel.Children.Add(title);
+        DateTimeOffset? uploaded = _snapshot is null ? null : open.Select(r => PrintUpdatesView.NewPrintSince(_snapshot, _item, r)).Max();
+        foreach (var request in open.Take(4))
+        {
+            var row = new DockPanel { Margin = new Thickness(22, 2, 0, 2) };
+            var mark = Ui.Btn("Mark Updated", "GcGhost", (_, _) => _ = ResolvePrintAsync(request), "\uE73E");
+            mark.IsEnabled = Editable; DockPanel.SetDock(mark, Dock.Right);
+            row.Children.Add(mark);
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(Ui.Text(request.Text, "GcBody"));
+            text.Children.Add(Ui.Text($"{(request.Reporter.Length > 0 ? request.Reporter : "Someone")} · {(request.Source == "Phone" ? "from a phone" : "from a PC")} · {TimeText.Ago(request.SubmittedUtc.UtcDateTime)}", "GcCaption"));
+            row.Children.Add(text);
+            panel.Children.Add(row);
+        }
+        if (uploaded is { } when)
+            panel.Children.Add(Ui.Text($"A new PDF + DWG was uploaded {TimeText.Ago(when.UtcDateTime)}. If it fixes the report, click Mark Updated.", "GcMuted", new Thickness(22, 4, 0, 0)));
+        PrintBanner.Children.Add(new Border { Child = panel, Background = Ui.Res("GcWarnSoft"), CornerRadius = new CornerRadius(12), Padding = new Thickness(14, 10, 10, 10), Margin = new Thickness(0, 0, 0, 12) });
+    }
+
+    private async Task ResolvePrintAsync(PrintRequest request)
+    {
+        if (!_shell.RequireEditable("marking prints updated")) return;
+        var data = _shell.Library.Primary;
+        try
+        {
+            await Task.Run(() => data.ResolvePrintRequest(request.Id, ""));
+            _shell.Notify("Marked updated.", Level.Good);
+            await _shell.RefreshPrintRequestsAsync();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            MessageBox.Show(OwnerWindow, error.Message, "Gate Command", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     // ===== Drawings =====
     private async Task LoadDrawingsAsync()
     {
@@ -260,6 +306,7 @@ public partial class UnitView : UserControl, IPage
             menu.Items.Add(item);
         }
         var current = Viewer.Current;
+        Add("Report Print Problem…", Editable, () => _shell.ReportPrint(_item));
         Add("Units Covered and Drawing Files…", Editable && current?.Resource is { StorageMode: "Asset" }, ManageDrawings);
         Add("Remove Guide PDF from This Unit…", Editable && current?.GuideUnitIds is not null, () => _ = RemoveGuideAsync());
     }
@@ -863,6 +910,7 @@ public partial class UnitView : UserControl, IPage
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
+        Add("Report Print Problem…", Editable, () => _shell.ReportPrint(_item));
         Add("Identification Photo…", true, () => Photo_Click(this, new RoutedEventArgs()));
         Add("Edit Unit in Plant Setup…", Editable, () => _shell.OpenSetup(_item.Id));
         Add("Publish & Print QR…", Editable, () => _shell.OpenPublishing(_item.Id));

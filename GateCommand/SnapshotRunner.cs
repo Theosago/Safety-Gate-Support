@@ -67,6 +67,22 @@ internal static class SnapshotRunner
         Check(!Directory.EnumerateFiles(shell.Library.Mirror.LibraryRoot, "*.dwg", SearchOption.AllDirectories).Any(), "DWGs are not copied offline (PDFs are what technicians read).");
         Check(!Directory.EnumerateFiles(shell.Library.Mirror.LibraryRoot, "*", SearchOption.AllDirectories).Any(f => f.Contains(Path.DirectorySeparatorChar + "Archive" + Path.DirectorySeparatorChar)), "Archived revisions stay out of the offline copy.");
 
+        // ===== Phone print reports =====
+        Check(PrintRequestLinks.UnitEntry(SampleForm) == "entry.111111", "The unit question is found in the pre-filled form link.");
+        string? link = PrintRequestLinks.ReportLink(data.LoadPrintRequests().Settings, fixture.Unit.Id, "Asset 1225 / Unit 10");
+        Check(link is not null && link.Contains("entry.111111=Asset%201225", StringComparison.Ordinal) && link.Contains("ref%20" + PrintRequestLinks.UnitCode(fixture.Unit.Id), StringComparison.Ordinal),
+            "Each unit gets its own form link with the unit filled in.");
+        Check(fixture.Parsed.Count == 1 && fixture.Parsed[0].UnitId == fixture.Unit.Id && fixture.Parsed[0].Reporter == "Mike" && fixture.Parsed[0].Source == "Phone",
+            "A phone answer in the response sheet is matched to its unit (blank rows are ignored).");
+        Check(PrintRequestLinks.ParseResponses("Timestamp,Unit,What doesn't match the print?,Your name\n" +
+            $"11/28/2026 7:42:10,\"Asset 1225 / Unit 10 (ref {PrintRequestLinks.UnitCode(fixture.Unit.Id)})\",\"Photo-eye PE2 is wired to TB1-14, the print shows TB1-12\",Mike\n", data.LoadSystems())
+            .Single().Id == fixture.Parsed[0].Id, "Reading the same answer again does not create a duplicate report.");
+        byte[] reportPdf = OperatorPublishingPdf.ReportPage(new OperatorPublicationUnit(fixture.Gate, fixture.Unit, "Asset 1225", "Unit 10"), link!, "https://drive.google.com/drive/folders/sample");
+        using (var pdf = UglyToad.PdfPig.PdfDocument.Open(reportPdf))
+            Check(pdf.NumberOfPages == 1 && pdf.GetPage(1).Text.Contains("Tap here to report the print", StringComparison.Ordinal) && Encoding.Latin1.GetString(reportPdf).Contains("/URI", StringComparison.Ordinal),
+                "The QR folder's Report a print problem page has the tap target and the unit's link.");
+        Check(shell.PrintRequests?.Requests.Count(r => !r.Resolved) == 2 && shell.OpenPrintRequests(fixture.Unit.Id).Count == 1, "Gate Command lists the open print reports.");
+
         // ===== Pages =====
         await Capture(shell, "01-overview", () => shell.Navigate("home"));
         await Capture(shell, "02-units", () => shell.Navigate("units"));
@@ -89,6 +105,12 @@ internal static class SnapshotRunner
         await Capture(shell, "12-parts", () => shell.Navigate("parts"));
         await Capture(shell, "13-documents", () => shell.Navigate("documents"));
         await Capture(shell, "14-activity", () => shell.Navigate("activity"), settle: 1500);
+        await Capture(shell, "19-prints-to-update", () => shell.Navigate("prints"));
+        data.ResolvePrintRequest(fixture.Parsed[0].Id, "");
+        await shell.RefreshPrintRequestsAsync();
+        Check(shell.OpenPrintRequests(fixture.Unit.Id).Count == 0 && shell.PrintRequests?.Requests.Single(r => r.Id == fixture.Parsed[0].Id).Resolved == true, "Mark Updated closes the report for everyone.");
+        data.ReopenPrintRequest(fixture.Parsed[0].Id);
+        await shell.RefreshPrintRequestsAsync();
         shell.SetTheme(true);
         await Capture(shell, "15-overview-dark", () => shell.Navigate("home"));
         await Capture(shell, "16-unit-dark", () => shell.OpenUnit(fixture.Unit.Id), settle: 4500);
@@ -199,7 +221,10 @@ internal static class SnapshotRunner
     }
 
     // ===== Sample library =====
-    private sealed record Fixture(SafetySystem Unit, SafetySystem Sibling, SafetySystem Other, SafetySystem Failed, string PdfPath, List<string> Recent, StockroomService.Snapshot Stock);
+    private sealed record Fixture(SafetySystem Unit, SafetySystem Sibling, SafetySystem Other, SafetySystem Failed, string PdfPath, List<string> Recent, StockroomService.Snapshot Stock, SafetyGate Gate, List<PrintRequest> Parsed);
+
+    private const string SampleForm = "https://docs.google.com/forms/d/e/1FAIpQLSdSampleReportForm/viewform?usp=pp_url&entry.111111=UNIT";
+    private const string SampleSheet = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abc/edit#gid=0";
 
     private static Fixture BuildFixture(DataService data)
     {
@@ -275,8 +300,17 @@ internal static class SnapshotRunner
         }
         var stock = new StockroomService.Snapshot(rows, DateTimeOffset.Now);
 
+        // Phone reporting: the form's pre-filled link, one answer from the response sheet, and one report from a PC.
+        data.SavePrintRequestSettings(SampleForm, SampleSheet);
+        string csv = "Timestamp,Unit,What doesn't match the print?,Your name\r\n" +
+            $"11/28/2026 7:42:10,\"Asset 1225 / Unit 10 (ref {PrintRequestLinks.UnitCode(unit.Id)})\",\"Photo-eye PE2 is wired to TB1-14, the print shows TB1-12\",Mike\r\n" +
+            "11/28/2026 8:05:51,,,\r\n";
+        var parsed = PrintRequestLinks.ParseResponses(csv, data.LoadSystems());
+        data.UpdatePrintRequests(file => file.Requests.AddRange(parsed));
+        data.AddPrintRequest(otherUnit, "Asset " + other.AssetNumber, "The signal column moved to the other post; the print still shows the old location.", "Dana");
+
         var recent = all.Where(u => u.GateId == gate.Id).Select(u => u.Id).Take(3).Concat(all.Skip(5).Take(4).Select(u => u.Id)).Distinct().ToList();
-        return new Fixture(unit, sibling, otherUnit, failed, saved.PdfPath, recent, stock);
+        return new Fixture(unit, sibling, otherUnit, failed, saved.PdfPath, recent, stock, gate, parsed);
     }
 
     private static void WriteDwg(string path, string revision)

@@ -20,7 +20,10 @@ internal sealed class HomeView : PageBase
         // ===== Figures =====
         var figures = Tiles.Responsive(200, 5);
         int withoutDrawing = health?.Units.Values.Count(h => !h.HasDrawing) ?? -1;
-        figures.Children.Add(Tiles.Kpi("", snapshot.Items.Count.ToString(), "Units", $"On {snapshot.AssetCount} assets. Open any unit's drawing, parts and tools.", Level.Unknown, () => Shell.Navigate("units")));
+        int reported = Shell.PrintRequests?.Requests.Count(r => !r.Resolved) ?? 0;
+        figures.Children.Add(Tiles.Kpi("\uE70F", reported.ToString(), "Prints to Update",
+            reported == 0 ? "No prints are reported as not matching the equipment." : "Reported from phones and PCs as not matching the equipment.",
+            reported > 0 ? Level.Warn : Level.Good, () => Shell.Navigate("prints")));
         figures.Children.Add(withoutDrawing < 0
             ? Tiles.Kpi("", "…", "Electrical Drawings", "Checking drawing folders…", Level.Unknown, () => Shell.Navigate("units"))
             : Tiles.Kpi("", withoutDrawing.ToString(), withoutDrawing == 1 ? "Unit Without a Drawing" : "Units Without a Drawing",
@@ -96,6 +99,21 @@ internal sealed class HomeView : PageBase
         right.Children.Add(Section("Needs Attention"));
         var attention = new StackPanel();
         var findings = report?.Findings.Where(f => f.Severity != Severity.Tip).Take(6).ToList() ?? new List<Finding>();
+        foreach (var request in Shell.PrintRequests?.Requests.Where(r => !r.Resolved).OrderByDescending(r => r.SubmittedUtc).Take(3) ?? Enumerable.Empty<PrintRequest>())
+        {
+            var row = new DockPanel();
+            var icon = Ui.Icon("\uE70F", 14, Ui.Res("GcWarn"));
+            icon.VerticalAlignment = VerticalAlignment.Top; icon.Margin = new Thickness(0, 2, 10, 0);
+            DockPanel.SetDock(icon, Dock.Left);
+            row.Children.Add(icon);
+            var text = new StackPanel();
+            text.Children.Add(Ui.Text((snapshot.Find(request.UnitId)?.Title ?? request.UnitLabel) + ": print needs updating", "GcH3"));
+            var detail = Ui.Text(request.Text, "GcCaption"); detail.TextWrapping = TextWrapping.Wrap; detail.TextTrimming = TextTrimming.None; detail.MaxHeight = 34;
+            text.Children.Add(detail);
+            row.Children.Add(text);
+            string unitId = request.UnitId;
+            attention.Children.Add(Tiles.Row(row, () => { if (snapshot.Find(unitId) is not null) Shell.OpenUnit(unitId, "drawing"); else Shell.Navigate("prints"); }));
+        }
         if (report is null) attention.Children.Add(Ui.Text("The Library Doctor has not run on this PC yet. It runs automatically after the library loads.", "GcMuted"));
         else if (findings.Count == 0) attention.Children.Add(Ui.Chip("Nothing needs attention", Level.Good));
         foreach (var finding in findings)
@@ -139,7 +157,7 @@ internal sealed class HomeView : PageBase
         foreach (var item in items)
         {
             string id = item.Id;
-            wrap.Children.Add(Tiles.Unit(item, Shell.Health?.For(id), Shell.WorkOrders.ForUnit(id).Count, Shell.State.IsPinned(id), () => Shell.OpenUnit(id), 214, 128));
+            wrap.Children.Add(Tiles.Unit(item, Shell.Health?.For(id), Shell.WorkOrders.ForUnit(id).Count, Shell.State.IsPinned(id), () => Shell.OpenUnit(id), 214, 128, Shell.OpenPrintRequests(id).Count));
         }
         return wrap;
     }

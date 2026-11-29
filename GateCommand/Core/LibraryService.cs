@@ -35,6 +35,15 @@ public sealed class LibraryService
     /// <summary>Raised when shared records changed on disk; the argument describes the latest activity.</summary>
     public event Action<string>? ChangedExternally;
     public event Action? MirrorUpdated;
+    /// <summary>Raised when the shared list of prints to update changed (for example a phone report arrived).</summary>
+    public event Action? PrintRequestsChanged;
+    private long _printStamp;
+
+    private static long PrintStamp(string root)
+    {
+        try { var info = new FileInfo(Path.Combine(root, "Data", "print-requests.json")); return info.Exists ? info.LastWriteTimeUtc.Ticks ^ info.Length : 0; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return 0; }
+    }
 
     public void StartWatching() => _watch.Start();
     public void StopWatching() => _watch.Stop();
@@ -57,6 +66,7 @@ public sealed class LibraryService
                 {
                     Data = Primary; IsOffline = false; OfflineMeta = null; Current = snapshot; LastError = null;
                     _fingerprint = await Task.Run(() => Fingerprint(Primary.SharedRoot));
+                    _printStamp = await Task.Run(() => PrintStamp(Primary.SharedRoot));
                     Loaded?.Invoke();
                     return true;
                 }
@@ -111,6 +121,7 @@ public sealed class LibraryService
             if (!Directory.Exists(data)) return "";
             foreach (string file in Directory.GetFiles(data, "*.json").Order(StringComparer.OrdinalIgnoreCase))
             {
+                if (Path.GetFileName(file).Equals("print-requests.json", StringComparison.OrdinalIgnoreCase)) continue;
                 var info = new FileInfo(file);
                 parts.Add($"{info.Name}:{info.Length}:{info.LastWriteTimeUtc.Ticks}");
             }
@@ -126,6 +137,8 @@ public sealed class LibraryService
         try
         {
             string root = Primary.SharedRoot;
+            long stamp = await Task.Run(() => PrintStamp(root));
+            if (stamp != _printStamp) { _printStamp = stamp; PrintRequestsChanged?.Invoke(); }
             string latest = await Task.Run(() => Fingerprint(root));
             if (latest.Length == 0 || latest == _fingerprint) return;
             _fingerprint = latest;
@@ -141,5 +154,9 @@ public sealed class LibraryService
     }
 
     /// <summary>Call after this app saved shared records, so its own change does not look external.</summary>
-    public async Task AcknowledgeOwnChangeAsync() => _fingerprint = await Task.Run(() => Fingerprint(Primary.SharedRoot));
+    public async Task AcknowledgeOwnChangeAsync()
+    {
+        _fingerprint = await Task.Run(() => Fingerprint(Primary.SharedRoot));
+        _printStamp = await Task.Run(() => PrintStamp(Primary.SharedRoot));
+    }
 }

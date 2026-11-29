@@ -51,6 +51,32 @@ Uploading drawings and configuration pairs, Publish & print QR, MaintainX settin
 the Siemens, Hokuyo and PLC tools use the same tested workflows as Safety Gate Support, shown inside
 Gate Command.
 
+## Prints to Update (report a print from a phone)
+
+When an electrical print doesn't match the equipment, anyone can report it:
+
+- **From a phone:** scan the unit's QR label and tap **00 Report a print problem** at the top of the
+  folder (the unit guide has the same link). A short Google Form opens with the unit already filled
+  in. Say what doesn't match, optionally add a name, and submit. No app or sign-in is needed.
+- **From a PC:** on the unit's drawing, choose **More → Report Print Problem…**.
+
+Reports appear under **Prints to Update** (with a badge in the sidebar), on the Overview, as a
+"Print reported" tag on the unit's photo, and as a banner above the unit's drawing. After you upload
+the corrected PDF + DWG, Gate Command notes that a new print was uploaded; click **Mark Updated** to
+close the report for everyone. Updated reports stay in the list's history.
+
+**One-time setup (about three minutes):** open **Prints to Update → Phone Reporting Setup…** and
+follow the steps: create a Google Form with the publishing Google account (questions: Unit, What
+doesn't match the print?, Your name), turn off sign-in, link it to a response spreadsheet, and paste
+the form's pre-filled link (with UNIT typed in the Unit question) and the spreadsheet link. Then
+click **Publish updates now** so every QR folder gets its report page. Existing QR links and labels
+don't change.
+
+The publishing PC (Gate Command or Safety Gate Support, signed in to Google) reads new answers every
+couple of minutes and adds them to `Data/print-requests.json` on the shared library. Answers are
+matched to units by a short reference in the pre-filled unit field. If the reporter edits that
+field, the report still appears, marked with the unit name they typed.
+
 ## Data safety
 
 - A shared record that exists but cannot be read (for example during a network hiccup) is now

@@ -20,6 +20,7 @@ internal sealed class OperatorDrivePublisher(
 {
     internal const string ElectricalName = "01 Electrical drawing.pdf";
     internal const string GuideName = "02 Unit guide.pdf";
+    internal const string ReportName = "00 Report a print problem.pdf";
 
     internal async Task PublishSparePartsAsync(DataService data, string sharedRoot, OperatorPublishingState state,
         Func<string, IReadOnlyCollection<string>, CancellationToken, Task<StockroomService.Snapshot>> reader,
@@ -132,6 +133,9 @@ internal sealed class OperatorDrivePublisher(
         OperatorDriveClient.Item? root = null;
         var assetFolders = new Dictionary<string, OperatorDriveClient.Item>(StringComparer.OrdinalIgnoreCase);
         int current = 0, published = 0, issues = 0;
+        PrintRequestSettings reporting;
+        try { reporting = data.LoadPrintRequests().Settings; }
+        catch (IOException) { reporting = new(); }
         for (int i = 0; i < units.Length; i++)
         {
             token.ThrowIfCancellationRequested();
@@ -158,7 +162,8 @@ internal sealed class OperatorDrivePublisher(
                 {
                     using var library = data.AcquireAssetWriteLock();
                     sources = OperatorPublicationSources.Read(data, item, resources, entry, token);
-                    if (!force && entry.Error is null && entry.Fingerprint == sources.Fingerprint)
+                    if (!force && entry.Error is null && entry.Fingerprint == sources.Fingerprint &&
+                        entry.ReportLink == PrintRequestLinks.ReportLink(reporting, item.Unit.Id, item.Label))
                     {
                         current++;
                         continue;
@@ -209,9 +214,17 @@ internal sealed class OperatorDrivePublisher(
                 entry.NotesLink = notes.WebViewLink ?? $"https://docs.google.com/document/d/{notes.Id}/edit";
                 state.Save(sharedRoot);
 
+                string? reportLink = PrintRequestLinks.ReportLink(reporting, item.Unit.Id, item.Label);
+                if (reportLink is not null)
+                {
+                    await PublishPdfAsync(folder, ReportName, OperatorPublishingPdf.ReportPage(item, reportLink, folderLink), entry.Report,
+                        record => { entry.Report = record; state.Save(sharedRoot); }, driveToken);
+                }
+                entry.ReportLink = reportLink;
+
                 var photo = sources!.PhotoPath is null ? null : await loadPhoto(sources.PhotoPath, driveToken);
                 var guide = OperatorPublishingPdf.Guide(item, photo, guideSources, folderLink,
-                    sources.Primary is null ? null : entry.Electrical?.Link, entry.NotesLink);
+                    sources.Primary is null ? null : entry.Electrical?.Link, entry.NotesLink, reportLink);
                 await PublishPdfAsync(folder, GuideName, guide, entry.Guide,
                     record => { entry.Guide = record; state.Save(sharedRoot); }, driveToken);
 

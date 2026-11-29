@@ -17,6 +17,9 @@ internal sealed class OperatorUnitPublication
     public DrivePdf? Electrical { get; set; }
     public DrivePdf? Guide { get; set; }
     public DrivePdf? SpareParts { get; set; }
+    /// <summary>"00 Report a print problem.pdf" and the form link it was built for.</summary>
+    public DrivePdf? Report { get; set; }
+    public string? ReportLink { get; set; }
     public string? SparePartsFingerprint { get; set; }
     public string? SparePartsError { get; set; }
     public string? NotesId { get; set; }

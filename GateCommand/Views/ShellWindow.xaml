@@ -73,6 +73,11 @@
               <Border x:Name="DoctorBadge" Visibility="Collapsed" Margin="8,0,0,0" CornerRadius="8" Padding="6,0" Background="{DynamicResource GcWarn}" VerticalAlignment="Center"><TextBlock x:Name="DoctorCount" Foreground="White" FontSize="11" FontWeight="SemiBold"/></Border>
             </StackPanel>
           </RadioButton>
+          <RadioButton x:Name="NavPrints" Tag="prints" Style="{StaticResource GcNavButton}" Checked="Nav_Checked">
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE70F;" Width="22"/><TextBlock Text="Prints to Update" Margin="10,0,0,0" VerticalAlignment="Center"/>
+              <Border x:Name="PrintsBadge" Visibility="Collapsed" Margin="8,0,0,0" CornerRadius="8" Padding="6,0" Background="{DynamicResource GcWarn}" VerticalAlignment="Center"><TextBlock x:Name="PrintsCount" Foreground="White" FontSize="11" FontWeight="SemiBold"/></Border>
+            </StackPanel>
+          </RadioButton>
           <RadioButton x:Name="NavActivity" Tag="activity" Style="{StaticResource GcNavButton}" Checked="Nav_Checked">
             <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE81C;" Width="22"/><TextBlock Text="Activity" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
           </RadioButton>

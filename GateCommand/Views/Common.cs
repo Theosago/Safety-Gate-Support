@@ -22,6 +22,10 @@ internal interface IShell
     void OpenPublishing(string? unitId = null);
     void OpenMaintainX(UnitItem unit);
     bool RequireEditable(string action);
+    PrintRequestFile? PrintRequests { get; }
+    IReadOnlyList<PrintRequest> OpenPrintRequests(string unitId);
+    Task RefreshPrintRequestsAsync();
+    void ReportPrint(UnitItem unit);
 }
 
 internal interface IPage

@@ -86,7 +86,7 @@ internal abstract class PageBase : UserControl, IPage
 internal static class Tiles
 {
     /// <summary>Photo tile for a unit with its drawing, QR and work-order status.</summary>
-    public static Button Unit(UnitItem item, UnitHealth? health, int workOrders, bool pinned, Action open, double width = 236, double photoHeight = 148)
+    public static Button Unit(UnitItem item, UnitHealth? health, int workOrders, bool pinned, Action open, double width = 236, double photoHeight = 148, int printReports = 0)
     {
         var photo = new Border { Height = photoHeight, CornerRadius = new CornerRadius(11.5, 11.5, 0, 0), Background = Ui.Res("GcNeutralSoft") };
         var initials = new TextBlock { Text = item.Initials, FontSize = 20, FontWeight = FontWeights.SemiBold, Foreground = Ui.Res("InkSubtle"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
@@ -114,6 +114,7 @@ internal static class Tiles
             if (health.PublishLevel is Level.Bad or Level.Warn) chips.Children.Add(Ui.Chip(health.Publish, health.PublishLevel, ""));
         }
         if (workOrders > 0) chips.Children.Add(Ui.Chip(workOrders.ToString(), Level.Info, ""));
+        if (printReports > 0) chips.Children.Add(Ui.Chip("Print reported", Level.Warn, "\uE70F"));
         text.Children.Add(chips);
 
         var stack = new StackPanel();

@@ -30,6 +30,14 @@ public partial class ShellWindow : Window, IShell
         Library.ChangedExternally += who => ShowBanner(Level.Info, "The shared library was updated", who, "Reload", () => _ = ReloadAsync());
         Stock.Changed += () => Dispatcher.InvokeAsync(() => { if (Host.Content is PartsView or UnitView or HomeView) (Host.Content as IPage)?.Refresh(); });
         WorkOrders.Changed += () => Dispatcher.InvokeAsync(UpdateBadges);
+        Library.PrintRequestsChanged += async () =>
+        {
+            int before = PrintRequests?.Requests.Count(r => !r.Resolved) ?? 0;
+            await RefreshPrintRequestsAsync();
+            var newest = PrintRequests?.Requests.Where(r => !r.Resolved).OrderByDescending(r => r.SubmittedUtc).FirstOrDefault();
+            if ((PrintRequests?.Requests.Count(r => !r.Resolved) ?? 0) > before && newest is not null)
+                Notify($"New print report for {UnitName(newest)}: {newest.Text}", Level.Warn);
+        };
 
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
         _clock.Tick += (_, _) => UpdateSyncText();
@@ -72,6 +80,7 @@ public partial class ShellWindow : Window, IShell
             bool loaded = await Library.LoadAsync();
             UpdateConnection();
             if (Library.Current is { } snapshot) Stock.Apply(snapshot.Parts);
+            await LoadPrintRequestsAsync();
             Health = null;
             _index = SearchIndex.Build(Library.Current, null, Commands());
             UpdateBadges();
@@ -152,6 +161,44 @@ public partial class ShellWindow : Window, IShell
         finally { _publishing = false; }
     }
 
+    public PrintRequestFile? PrintRequests { get; private set; }
+
+    public IReadOnlyList<PrintRequest> OpenPrintRequests(string unitId) =>
+        PrintRequests?.Requests.Where(r => !r.Resolved && r.UnitId.Equals(unitId, StringComparison.OrdinalIgnoreCase)).ToList() ?? new List<PrintRequest>();
+
+    internal string UnitName(PrintRequest request) => Library.Current?.Find(request.UnitId)?.Title ?? request.UnitLabel;
+
+    private async Task LoadPrintRequestsAsync()
+    {
+        var data = Library.Data;
+        try { PrintRequests = Library.Current is null ? null : await Task.Run(data.LoadPrintRequests); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { PrintRequests = null; }
+    }
+
+    public async Task RefreshPrintRequestsAsync()
+    {
+        await LoadPrintRequestsAsync();
+        UpdateBadges();
+        if (Host.Content is HomeView or UnitView or UnitsView or PrintUpdatesView) RefreshPage();
+    }
+
+    public void ReportPrint(UnitItem unit)
+    {
+        if (!RequireEditable("reporting prints")) return;
+        var dialog = new ReportPrintDialog(unit) { Owner = this };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            Library.Primary.AddPrintRequest(unit.Unit, unit.Title, dialog.Description, dialog.Reporter);
+            Notify($"{unit.Title} is on the Prints to Update list.", Level.Good);
+            _ = RefreshPrintRequestsAsync();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            MessageBox.Show(this, "The report was not saved: " + error.Message, "Gate Command", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     public void OpenUnit(string unitId, string? tab = null)
     {
         if (Library.Current?.Find(unitId) is null) { Notify("That unit is not in the library any more.", Level.Warn); return; }
@@ -183,6 +230,7 @@ public partial class ShellWindow : Window, IShell
         "documents" => new DocumentsView(this),
         "doctor" => new DoctorView(this),
         "activity" => new ActivityView(this, argument as string),
+        "prints" => new PrintUpdatesView(this),
         _ => new HomeView(this)
     };
 
@@ -285,6 +333,9 @@ public partial class ShellWindow : Window, IShell
         DoctorBadge.Visibility = issues > 0 ? Visibility.Visible : Visibility.Collapsed;
         DoctorCount.Text = issues.ToString();
         DoctorBadge.Background = Ui.Res(report?.Problems > 0 ? "GcBad" : "GcWarn");
+        int prints = PrintRequests?.Requests.Count(r => !r.Resolved) ?? 0;
+        PrintsBadge.Visibility = prints > 0 ? Visibility.Visible : Visibility.Collapsed;
+        PrintsCount.Text = prints.ToString();
     }
 
     private void ShowBanner(Level level, string title, string detail, string? action = null, Action? onAction = null)
@@ -455,6 +506,7 @@ public partial class ShellWindow : Window, IShell
         new(HitKind.Command, "Run Library Doctor", "Find missing drawings, broken links and duplicates", CommandId: "go:doctor"),
         new(HitKind.Command, "Parts and Stock", "Spare parts catalog with stockroom quantities", CommandId: "go:parts"),
         new(HitKind.Command, "Manuals and Files", "Manuals, guides and software", CommandId: "go:documents"),
+        new(HitKind.Command, "Prints to Update", "Prints reported as not matching the equipment", CommandId: "go:prints"),
         new(HitKind.Command, "Recent Activity", "Who changed what in the library", CommandId: "go:activity"),
         new(HitKind.Command, "Publish and Print QR", "Google Drive unit guides and QR labels", CommandId: "publish"),
         new(HitKind.Command, "Plant Setup", "Units, assets, parts, manuals, library settings", CommandId: "setup"),

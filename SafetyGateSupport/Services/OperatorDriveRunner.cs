@@ -16,6 +16,7 @@ internal static class OperatorDriveRunner
     private static GoogleCredential? _serviceAccount;
     private static UserCredential? _signedIn;
     private static bool _needsSignIn;
+    private static DateTimeOffset _lastPrintRequestFetch = DateTimeOffset.MinValue;
 
     internal static bool HasSavedClient => OperatorDriveSignIn.HasClient;
     internal static bool CanPublish => !_needsSignIn && (_signedIn is not null || HasSavedClient ||
@@ -72,6 +73,15 @@ internal static class OperatorDriveRunner
                     state.SyncSharedNotes = syncSharedNotes.Value;
                     state.NotesError = null;
                     state.Save(root);
+                }
+                // Phone reports that a print needs updating: pulled from the form's response sheet every few minutes.
+                if (CanPublish && !sparePartsOnly && (publishNow || DateTimeOffset.UtcNow - _lastPrintRequestFetch > TimeSpan.FromMinutes(2)))
+                {
+                    _lastPrintRequestFetch = DateTimeOffset.UtcNow;
+                    using var fetchTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    fetchTimeout.CancelAfter(TimeSpan.FromSeconds(40));
+                    try { await PrintRequestLinks.FetchAsync(data, drive.ExportCsvAsync, fetchTimeout.Token); }
+                    catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
                 }
                 if (!CanPublish || !state.PublishAll && !state.Units.Values.Any(unit => !unit.Paused)) return "";
                 var stockroom = stockroomPlantId is not null ? StockroomPlant.Find(stockroomPlantId)

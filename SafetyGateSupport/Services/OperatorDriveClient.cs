@@ -150,6 +150,13 @@ internal sealed class OperatorDriveClient(HttpClient http, Func<CancellationToke
         return notes;
     }
 
+    /// <summary>Downloads a Google Sheet as CSV (first sheet), using the signed-in Drive access.</summary>
+    internal async Task<string> ExportCsvAsync(string fileId, CancellationToken token)
+    {
+        using var response = await SendAsync(HttpMethod.Get, Api + "files/" + Uri.EscapeDataString(fileId) + "/export?mimeType=text%2Fcsv", null, token);
+        return await response.Content.ReadAsStringAsync(token);
+    }
+
     private async Task<T> ReadAsync<T>(HttpMethod method, string url, HttpContent? content, CancellationToken token, string? etag = null)
     {
         using var response = await SendAsync(method, url, content, token, etag);

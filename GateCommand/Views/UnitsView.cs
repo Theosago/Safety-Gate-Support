@@ -33,6 +33,7 @@ internal sealed class UnitsView : PageBase
             "unpublished" => items.Where(i => health?.For(i.Id) is { PublishLevel: Level.Warn or Level.Bad }),
             "orders" => items.Where(i => Shell.WorkOrders.ForUnit(i.Id).Count > 0),
             "pinned" => items.Where(i => Shell.State.IsPinned(i.Id)),
+            "prints" => items.Where(i => Shell.OpenPrintRequests(i.Id).Count > 0),
             "nophoto" => items.Where(i => i.PhotoPath.Length == 0),
             _ => items
         };
@@ -59,7 +60,7 @@ internal sealed class UnitsView : PageBase
             foreach (var item in group)
             {
                 string id = item.Id;
-                wrap.Children.Add(Tiles.Unit(item, health?.For(id), Shell.WorkOrders.ForUnit(id).Count, Shell.State.IsPinned(id), () => Shell.OpenUnit(id)));
+                wrap.Children.Add(Tiles.Unit(item, health?.For(id), Shell.WorkOrders.ForUnit(id).Count, Shell.State.IsPinned(id), () => Shell.OpenUnit(id), printReports: Shell.OpenPrintRequests(id).Count));
             }
             Body.Children.Add(wrap);
         }
@@ -74,7 +75,7 @@ internal sealed class UnitsView : PageBase
             string name = area;
             _areaChips.Children.Add(FilterChip(area, area.Equals(_area, StringComparison.OrdinalIgnoreCase), () => SetArea(name), "areas"));
         }
-        foreach (var (key, label) in new[] { ("all", "All Units"), ("nodrawing", "Needs a Drawing"), ("unpublished", "QR Not Published"), ("orders", "Open Work Orders"), ("pinned", "Pinned"), ("nophoto", "No Photo") })
+        foreach (var (key, label) in new[] { ("all", "All Units"), ("nodrawing", "Needs a Drawing"), ("unpublished", "QR Not Published"), ("orders", "Open Work Orders"), ("prints", "Print Reported"), ("pinned", "Pinned"), ("nophoto", "No Photo") })
         {
             string value = key;
             _statusChips.Children.Add(FilterChip(label, _status == key, () => { _status = value; Refresh(); }, "status"));

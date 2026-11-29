@@ -26,7 +26,7 @@ internal static class OperatorPublishingPdf
         Accent = (0, 102, 108), Pale = (237, 244, 246), Line = (192, 209, 216), White = (255, 255, 255);
 
     internal static byte[] Guide(OperatorPublicationUnit item, UnitGuidePhoto? photo, IReadOnlyList<GuidePdfSource> sources,
-        string folderLink, string? drawingLink, string? notesLink)
+        string folderLink, string? drawingLink, string? notesLink, string? reportLink = null)
     {
         using var document = new PdfDocumentBuilder(1.7);
         document.DocumentInformation.Title = item.Label + " - Unit guide";
@@ -94,7 +94,8 @@ internal static class OperatorPublishingPdf
 
         double next = 36;
         if (drawingLink is not null) next += WebLink(cover, "Open standalone electrical PDF", drawingLink, next, 102, bold) + 22;
-        if (notesLink is not null) WebLink(cover, "Open operator notes", notesLink, next, 102, bold);
+        if (notesLink is not null) next += WebLink(cover, "Open operator notes", notesLink, next, 102, bold) + 22;
+        if (reportLink is not null) WebLink(cover, "Print doesn't match? Report it", reportLink, 36, 80, bold);
         Footer(cover, folderLink, normal, "Unit overview");
 
         for (int i = 0; i < contentsPages; i++)
@@ -309,6 +310,38 @@ internal static class OperatorPublishingPdf
         if (MobileSupportExporter.ValidLink(link))
             Link(page, new UriAction(link), new PdfRectangle(x, y - 4, x + width, y + 13));
         return width;
+    }
+
+    /// <summary>
+    /// One page at the top of the unit's QR folder: a large tap target that opens the report form with
+    /// this unit already filled in. No sign-in is needed when the form accepts anonymous answers.
+    /// </summary>
+    internal static byte[] ReportPage(OperatorPublicationUnit item, string reportLink, string folderLink)
+    {
+        using var document = new PdfDocumentBuilder(1.7);
+        document.DocumentInformation.Title = item.Label + " - Report a print problem";
+        var normal = document.AddTrueTypeFont(RegularFont.Value);
+        var bold = document.AddTrueTypeFont(BoldFont.Value);
+        var page = document.AddPage(Width, Height);
+        Fill(page, 0, 644, Width, 148, Ink);
+        Fill(page, 36, 744, 30, 3, (76, 206, 194));
+        Text(page, "REPORT A PRINT PROBLEM", 36, 715, 13, bold, (182, 221, 222), 530);
+        Text(page, item.Label, 36, 666, 34, bold, White, 536);
+        Text(page, "Does the electrical drawing for this unit", 36, 590, 20, bold, Ink, 540);
+        Text(page, "not match the equipment?", 36, 564, 20, bold, Ink, 540);
+        Text(page, "Tap the button below. A short form opens with this unit", 36, 522, 13, normal, Muted, 540);
+        Text(page, "already filled in. Say what doesn't match, then submit.", 36, 503, 13, normal, Muted, 540);
+        Text(page, "No sign-in or app is needed.", 36, 484, 13, normal, Muted, 540);
+        const double buttonY = 368, buttonH = 82;
+        Fill(page, 36, buttonY, 540, buttonH, Accent);
+        Text(page, "Tap here to report the print", 70, buttonY + 33, 24, bold, White, 480);
+        if (MobileSupportExporter.ValidLink(reportLink)) Link(page, new UriAction(reportLink), new PdfRectangle(36, buttonY, 576, buttonY + buttonH));
+        Text(page, "What happens next", 36, 310, 15, bold, Ink, 540);
+        Text(page, "The engineering team sees your report on their PC and updates the", 36, 284, 12, normal, Muted, 540);
+        Text(page, "drawing. Until then, keep using 01 Electrical drawing in this folder", 36, 266, 12, normal, Muted, 540);
+        Text(page, "and tell your supervisor about anything unsafe right away.", 36, 248, 12, normal, Muted, 540);
+        Footer(page, folderLink, normal, "Report a print problem");
+        return document.Build();
     }
 
     internal static byte[] QrLabels(IReadOnlyList<UnitQrLabel> labels)

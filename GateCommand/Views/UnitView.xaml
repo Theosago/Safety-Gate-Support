@@ -58,7 +58,10 @@
         <ColumnDefinition Width="*"/>
         <ColumnDefinition x:Name="DetailsColumn" Width="340"/>
       </Grid.ColumnDefinitions>
-      <local:DrawingViewer x:Name="Viewer"/>
+      <DockPanel>
+        <StackPanel x:Name="PrintBanner" DockPanel.Dock="Top"/>
+        <local:DrawingViewer x:Name="Viewer"/>
+      </DockPanel>
       <ScrollViewer x:Name="DetailsScroll" Grid.Column="1" Margin="16,0,0,0" VerticalScrollBarVisibility="Auto">
         <StackPanel>
           <Button x:Name="PhotoButton" Style="{StaticResource GcCardButton}" Click="Photo_Click" Height="220" ToolTip="Identification photo. Click to enlarge or replace it.">
