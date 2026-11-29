@@ -53,6 +53,25 @@ public static class HealthScanner
         catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException) { return new(StringComparer.OrdinalIgnoreCase); }
     }
 
+    /// <summary>
+    /// True only when a drawing folder exists (or the library itself is gone) but cannot be read.
+    /// A folder that was simply never created on a reachable library means "no drawing yet".
+    /// </summary>
+    internal static bool DrawingFoldersUnreachable(DataService data, UnitItem item, LibrarySnapshot snapshot)
+    {
+        try
+        {
+            if (!Directory.Exists(data.SharedRoot)) return true;
+            foreach (var resource in data.ResourcesFor(item.Gate, item.Unit, snapshot.Resources).Where(AssignedDrawings.IsDrawing))
+            {
+                string folder = data.ResourceCurrentFolder(resource, item.Gate);
+                if (Directory.Exists(folder)) return true;
+            }
+            return false;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { return true; }
+    }
+
     public static HealthReport Scan(DataService data, LibrarySnapshot snapshot, CancellationToken token)
     {
         string root = Path.GetFullPath(data.SharedRoot);
@@ -71,7 +90,8 @@ public static class HealthScanner
             try
             {
                 var listing = AssignedDrawings.List(data, item.Gate, item.Unit, snapshot.Resources, token);
-                drawings = listing.Files; unavailable = listing.Unavailable.Count > 0 && listing.Files.Count == 0;
+                drawings = listing.Files;
+                unavailable = listing.Unavailable.Count > 0 && listing.Files.Count == 0 && DrawingFoldersUnreachable(data, item, snapshot);
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { unavailable = true; }

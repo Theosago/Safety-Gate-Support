@@ -7,7 +7,7 @@
         FontFamily="{StaticResource GcFont}" FontSize="13"
         UseLayoutRounding="True" SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display">
-  <Grid x:Name="Root">
+  <Grid x:Name="Root" Background="{DynamicResource AppBackground}">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="236"/>
       <ColumnDefinition Width="*"/>

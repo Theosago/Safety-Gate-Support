@@ -247,7 +247,7 @@ public partial class UnitView : UserControl, IPage
         string? prefer = _preferredDrawing ?? Viewer.Current?.Path;
         _preferredDrawing = null;
         Viewer.Load(_shell, _item, result.Files, prefer);
-        if (result.Files.Count == 0 && result.Unavailable.Count > 0)
+        if (result.Files.Count == 0 && result.Unavailable.Count > 0 && await Task.Run(() => HealthScanner.DrawingFoldersUnreachable(data, item, snapshot)))
             _shell.Notify("The drawing folder could not be reached: " + string.Join(", ", result.Unavailable), Level.Warn);
     }
 
@@ -486,6 +486,7 @@ public partial class UnitView : UserControl, IPage
 
     private void DetailsToggle_Changed(object sender, RoutedEventArgs e)
     {
+        if (DetailsColumn is null || DetailsScroll is null) return;
         bool show = DetailsToggle.IsChecked == true;
         DetailsColumn.Width = show ? new GridLength(340) : new GridLength(0);
         DetailsScroll.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
