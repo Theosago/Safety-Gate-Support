@@ -261,11 +261,28 @@ public partial class DataService
         catch { return new SharedContent(); }
     }
 
+    // A missing file is an empty list. A file that exists but cannot be read or parsed is NOT
+    // treated as empty: callers would otherwise save an empty list over real shared records.
+    // Brief sharing violations (another PC replacing the file) are retried before giving up.
     private List<T> LoadList<T>(string path)
     {
-        if (!File.Exists(path)) return new();
-        try { return JsonSerializer.Deserialize<List<T>>(File.ReadAllText(path), _read) ?? new(); }
-        catch { return new(); }
+        for (int attempt = 0; ; attempt++)
+        {
+            if (!File.Exists(path)) return new();
+            try
+            {
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                return JsonSerializer.Deserialize<List<T>>(reader.ReadToEnd(), _read) ?? new();
+            }
+            catch (FileNotFoundException) { return new(); }
+            catch (IOException) when (attempt < 4) { Thread.Sleep(120 * (attempt + 1)); }
+            catch (UnauthorizedAccessException) when (attempt < 2) { Thread.Sleep(150); }
+            catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
+            {
+                throw new LibraryReadException(path, error);
+            }
+        }
     }
 
     public void SynchronizeLegacyFields(List<SafetyGate> gates, List<SafetySystem> units)
@@ -314,7 +331,8 @@ public partial class DataService
             var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
             File.Copy(path, Path.Combine(backups, Path.GetFileNameWithoutExtension(path) + "_" + stamp + Path.GetExtension(path)), true);
         }
-        var temp = path + ".tmp";
+        // Each writer gets its own temporary file so two PCs saving at once cannot collide.
+        var temp = path + "." + Environment.MachineName + "-" + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try { File.WriteAllText(temp, JsonSerializer.Serialize(value, _write)); File.Move(temp, path, true); }
         finally { if (File.Exists(temp)) File.Delete(temp); }
     }
@@ -710,4 +728,12 @@ public partial class DataService
         new() { Id="light", Section="Troubleshooting", Title="Signal light not working", Body="Verify the correct gate/unit, review the electrical drawing, check the expected light configuration, then use the linked parts/manuals as needed.", Keywords="signal light stack tower 8wd46", SortOrder=20 },
         new() { Id="scanner", Section="Troubleshooting", Title="Scanner fault", Body="Check for an obstructed or dirty scanner and visible fault indication, then open the linked scanner configuration/manual. Configuration downloads remain a manual action in the vendor software.", Keywords="scanner fault uam laser safety", SortOrder=30 }
     };
+}
+
+/// <summary>A shared record file exists but could not be read. Nothing was saved over it.</summary>
+public sealed class LibraryReadException(string path, Exception inner)
+    : IOException($"{Path.GetFileName(path)} on the shared library could not be read, so nothing was changed. " +
+                  $"Check the connection and try again. ({inner.Message})", inner)
+{
+    public string FilePath { get; } = path;
 }

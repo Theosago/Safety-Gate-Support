@@ -4,6 +4,7 @@ namespace SafetyGateSupport.Models;
 // Legacy gate fields are retained for migration/backward compatibility and are synchronized from SafetyGate.
 public class SafetySystem
 {
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? ExtensionData { get; set; }
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public List<string>? ManualIds { get; set; }
     public List<string>? ReplacementPartIds { get; set; }

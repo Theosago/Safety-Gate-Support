@@ -1,0 +1,483 @@
+using System.Reflection;
+using System.Windows.Input;
+using System.Windows.Threading;
+
+namespace GateCommand.Views;
+
+public partial class ShellWindow : Window, IShell
+{
+    private readonly DispatcherTimer _publisher = new() { Interval = TimeSpan.FromSeconds(30) };
+    private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(4.5) };
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(30) };
+    private readonly Stack<(string Page, object? Argument)> _history = new();
+    private readonly bool _isolated;
+    private (string Page, object? Argument) _current = ("home", null);
+    private CancellationTokenSource? _background;
+    private SearchIndex _index = new();
+    private Action? _bannerAction;
+    private bool _suppressNav, _stockChecked, _ordersChecked, _closed, _publishing;
+    private Task _backgroundWork = Task.CompletedTask;
+
+    internal ShellWindow(DataService primary, AppState state, bool isolated = false)
+    {
+        InitializeComponent();
+        _isolated = isolated;
+        Library = new LibraryService(primary);
+        State = state;
+        VersionText.Text = "Version " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "9");
+        ApplyThemeLabels();
+
+        Library.ChangedExternally += who => ShowBanner(Level.Info, "The shared library was updated", who, "Reload", () => _ = ReloadAsync());
+        Stock.Changed += () => Dispatcher.InvokeAsync(() => { if (Host.Content is PartsView or UnitView or HomeView) (Host.Content as IPage)?.Refresh(); });
+        WorkOrders.Changed += () => Dispatcher.InvokeAsync(UpdateBadges);
+
+        _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
+        _clock.Tick += (_, _) => UpdateSyncText();
+        _publisher.Tick += async (_, _) => await PublishPendingAsync();
+
+        PreviewKeyDown += Shell_PreviewKeyDown;
+        PreviewTextInput += Shell_PreviewTextInput;
+        MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.XButton1) GoBack(); };
+        Closing += (_, e) => { if (Host.Content is IPage page && !page.CanLeave()) e.Cancel = true; };
+        Closed += (_, _) => { _closed = true; _background?.Cancel(); _publisher.Stop(); _clock.Stop(); Library.StopWatching(); };
+        Loaded += async (_, _) =>
+        {
+            Navigate("home", null, remember: false);
+            await ReloadAsync();
+            if (!_isolated) { Library.StartWatching(); _publisher.Start(); }
+            _clock.Start();
+        };
+    }
+
+    // ===== IShell =====
+    public LibraryService Library { get; }
+    public AppState State { get; }
+    public HealthReport? Health { get; private set; }
+    public StockService Stock { get; } = new();
+    internal WorkOrderService WorkOrders { get; } = new();
+    WorkOrderService IShell.WorkOrders => WorkOrders;
+    Window IShell.Owner => this;
+    internal SearchIndex Index => _index;
+    /// <summary>Completes when background checks started by the last reload have finished.</summary>
+    internal Task BackgroundWork => _backgroundWork;
+
+    public async Task ReloadAsync()
+    {
+        HideBanner();
+        ConnectionTitle.Text = "Loading…"; ConnectionDetail.Text = Library.Primary.SharedRoot;
+        ReloadButton.IsEnabled = false;
+        _background?.Cancel();
+        try
+        {
+            bool loaded = await Library.LoadAsync();
+            UpdateConnection();
+            if (Library.Current is { } snapshot) Stock.Apply(snapshot.Parts);
+            Health = null;
+            _index = SearchIndex.Build(Library.Current, null, Commands());
+            UpdateBadges();
+            RefreshPage();
+            if (!loaded)
+            {
+                ShowBanner(Level.Bad, "No library is connected", Library.LastError ?? "Choose the shared library folder in Plant setup.", "Open plant setup", () => OpenSetup());
+                return;
+            }
+            if (Library.IsOffline)
+            {
+                var meta = Library.OfflineMeta;
+                ShowBanner(Level.Warn, "Working from the offline copy",
+                    (Library.LastError ?? "The shared library cannot be reached.") +
+                    (meta is null ? "" : $" Showing drawings, photos, notes and parts saved {TimeText.Ago(meta.SyncedUtc)}. Editing is turned off until the shared library is back."),
+                    "Try again", () => _ = ReloadAsync());
+            }
+            var source = new CancellationTokenSource();
+            _background = source;
+            _backgroundWork = RunBackgroundAsync(source.Token);
+        }
+        finally { ReloadButton.IsEnabled = true; }
+    }
+
+    private async Task RunBackgroundAsync(CancellationToken token)
+    {
+        if (Library.Current is not { } snapshot) return;
+        var data = Library.Data;
+        try
+        {
+            Health = await Task.Run(() => HealthScanner.Scan(data, snapshot, token), token);
+            if (token.IsCancellationRequested || _closed) return;
+            _index = SearchIndex.Build(snapshot, Health, Commands());
+            UpdateBadges(); RefreshPage();
+
+            if (!Library.IsOffline)
+            {
+                if (!_ordersChecked && WorkOrderService.HasKey) { _ordersChecked = true; _ = LoadWorkOrdersAsync(); }
+                if (!_stockChecked && StockService.Plant(Library.Primary) is not null && snapshot.Parts.Count > 0 && !_isolated) { _stockChecked = true; _ = Stock.RefreshAsync(Library.Primary, snapshot.Parts); }
+                if (State.OfflineCopy)
+                {
+                    try { await Library.RefreshMirrorAsync(State.OfflineManuals, token); }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+                    UpdateSyncText();
+                }
+                var last = DoctorReport.LoadLast();
+                if (last is null || DateTime.UtcNow - last.RunUtc > TimeSpan.FromHours(20))
+                {
+                    var report = await Task.Run(() => LibraryDoctor.Run(data, snapshot, Health, null, token), token);
+                    report.Save();
+                    UpdateBadges();
+                    if (Host.Content is HomeView or DoctorView) RefreshPage();
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            if (!_closed) Notify("A background check could not finish: " + error.Message, Level.Warn);
+        }
+    }
+
+    internal async Task LoadWorkOrdersAsync()
+    {
+        if (Library.Current is not { } snapshot || Library.IsOffline) return;
+        try { await WorkOrders.LoadAsync(Library.Primary, snapshot, CancellationToken.None); }
+        catch (Exception error) { Notify("MaintainX work orders could not be loaded: " + error.Message, Level.Warn); }
+        RefreshPage();
+    }
+
+    private async Task PublishPendingAsync()
+    {
+        if (_publishing || Library.IsOffline || Library.Current is null) return;
+        _publishing = true;
+        try { await OperatorDriveRunner.RunAsync(Library.Primary); }
+        catch (Exception) { /* The publishing window shows the detailed status; the next tick retries. */ }
+        finally { _publishing = false; }
+    }
+
+    public void OpenUnit(string unitId, string? tab = null)
+    {
+        if (Library.Current?.Find(unitId) is null) { Notify("That unit is not in the library any more.", Level.Warn); return; }
+        State.Visited(unitId);
+        Navigate("unit", new UnitView.Target(unitId, tab));
+    }
+
+    public void Navigate(string page, object? argument = null) => Navigate(page, argument, remember: true);
+
+    private void Navigate(string page, object? argument, bool remember)
+    {
+        if (Host.Content is IPage current && !current.CanLeave()) return;
+        if (remember && Host.Content is not null) _history.Push(_current);
+        _current = (page, argument);
+        Host.Content = CreatePage(page, argument);
+        BackButton.IsEnabled = _history.Count > 0;
+        _suppressNav = true;
+        foreach (var nav in NavPanel.Children.OfType<RadioButton>())
+            nav.IsChecked = (string)nav.Tag == (page == "unit" ? "units" : page);
+        _suppressNav = false;
+    }
+
+    private UIElement CreatePage(string page, object? argument) => page switch
+    {
+        "units" => new UnitsView(this, argument as string),
+        "unit" when argument is UnitView.Target target => new UnitView(this, target),
+        "workorders" => new WorkOrdersView(this),
+        "parts" => new PartsView(this, argument as string),
+        "documents" => new DocumentsView(this),
+        "doctor" => new DoctorView(this),
+        "activity" => new ActivityView(this, argument as string),
+        _ => new HomeView(this)
+    };
+
+    private void RefreshPage() { if (Host.Content is IPage page) page.Refresh(); }
+
+    private void GoBack()
+    {
+        if (_history.Count == 0 || Host.Content is IPage page && !page.CanLeave()) return;
+        var previous = _history.Pop();
+        Navigate(previous.Page, previous.Argument, remember: false);
+    }
+
+    public void Notify(string message, Level level = Level.Info)
+    {
+        ToastText.Text = message;
+        ToastGlyph.Text = Ui.LevelGlyph(level);
+        ToastGlyph.Foreground = level == Level.Info ? Ui.Res("TooltipInk") : Ui.LevelBrush(level);
+        Toast.Visibility = Visibility.Visible;
+        _toastTimer.Stop(); _toastTimer.Start();
+    }
+
+    public bool RequireEditable(string action)
+    {
+        if (Library.CanEdit) return true;
+        MessageBox.Show(this, Library.IsOffline
+                ? $"You are viewing the offline copy, so {action} is turned off. Reconnect to the shared library and choose Reload."
+                : $"Connect a shared library before {action}.",
+            "Gate Command", MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
+    }
+
+    public void OpenSetup(string? unitId = null)
+    {
+        if (Library.IsOffline) { RequireEditable("plant setup"); return; }
+        if (Host.Content is IPage page && !page.CanLeave()) return;
+        try
+        {
+            var setup = new SafetyGateSupport.AdminWindow(Library.Primary) { Owner = this, InitialPilotUnitId = unitId };
+            setup.ShowDialog();
+        }
+        catch (Exception error) { MessageBox.Show(this, "Plant setup could not open: " + error.Message, "Gate Command", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        _ = ReloadAsync();
+    }
+
+    public void OpenPublishing(string? unitId = null)
+    {
+        if (!RequireEditable("QR publishing")) return;
+        try { new SafetyGateSupport.OperatorDriveWindow(Library.Primary, unitId) { Owner = this }.ShowDialog(); }
+        catch (Exception error) { MessageBox.Show(this, "Publishing could not open: " + error.Message, "Gate Command", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        _ = ReloadAsync();
+    }
+
+    public void OpenMaintainX(UnitItem unit)
+    {
+        if (!RequireEditable("MaintainX")) return;
+        try { new SafetyGateSupport.MaintainXWorkOrdersWindow(Library.Primary, unit.Unit) { Owner = this }.ShowDialog(); }
+        catch (Exception error) { MessageBox.Show(this, "MaintainX could not open: " + error.Message, "Gate Command", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        _ordersChecked = false;
+        _ = ReloadAsync();
+    }
+
+    // ===== Status =====
+    private void UpdateConnection()
+    {
+        if (Library.Current is null)
+        {
+            ConnectionDot.Fill = Ui.Res("GcBad"); ConnectionTitle.Text = "Not connected"; ConnectionDetail.Text = Library.Primary.SharedRoot;
+        }
+        else if (Library.IsOffline)
+        {
+            ConnectionDot.Fill = Ui.Res("GcWarn"); ConnectionTitle.Text = "Offline copy";
+            ConnectionDetail.Text = Library.OfflineMeta is { } meta ? "Saved " + TimeText.Ago(meta.SyncedUtc) : "Read-only";
+        }
+        else
+        {
+            ConnectionDot.Fill = Ui.Res("GcGood"); ConnectionTitle.Text = "Shared library";
+            ConnectionDetail.Text = Library.Primary.SharedRoot;
+        }
+        PublishButton.IsEnabled = Library.CanEdit;
+        UpdateSyncText();
+    }
+
+    private void UpdateSyncText()
+    {
+        if (Library.IsOffline || Library.Current is null) { SyncText.Text = ""; return; }
+        var meta = Library.Mirror.ReadMeta();
+        SyncText.Text = State.OfflineCopy && meta is not null ? $"Offline copy saved {TimeText.Ago(meta.SyncedUtc)}" : "";
+        SyncText.ToolTip = meta is null ? null : $"{meta.Files} files ({TimeText.Size(meta.Bytes)}) are kept on this PC so drawings open without the network.";
+    }
+
+    private void UpdateBadges()
+    {
+        var snapshot = Library.Current;
+        UnitsCount.Text = snapshot is null ? "" : snapshot.Items.Count.ToString();
+        int open = WorkOrders.OpenCount;
+        WorkOrdersBadge.Visibility = open > 0 ? Visibility.Visible : Visibility.Collapsed;
+        WorkOrdersCount.Text = open.ToString();
+        var report = DoctorReport.LoadLast();
+        int issues = report is null ? 0 : report.Problems + report.Warnings;
+        DoctorBadge.Visibility = issues > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DoctorCount.Text = issues.ToString();
+        DoctorBadge.Background = Ui.Res(report?.Problems > 0 ? "GcBad" : "GcWarn");
+    }
+
+    private void ShowBanner(Level level, string title, string detail, string? action = null, Action? onAction = null)
+    {
+        Banner.Background = Ui.LevelSoft(level);
+        Banner.BorderBrush = Ui.Res("Line");
+        BannerGlyph.Text = Ui.LevelGlyph(level); BannerGlyph.Foreground = Ui.LevelBrush(level);
+        BannerTitle.Text = title; BannerTitle.Foreground = Ui.Res("Ink");
+        BannerDetail.Text = detail; BannerDetail.Foreground = Ui.Res("InkMuted");
+        BannerDetail.Visibility = string.IsNullOrWhiteSpace(detail) ? Visibility.Collapsed : Visibility.Visible;
+        _bannerAction = onAction;
+        BannerAction.Content = action;
+        BannerAction.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
+        Banner.Visibility = Visibility.Visible;
+    }
+
+    private void HideBanner() { Banner.Visibility = Visibility.Collapsed; _bannerAction = null; }
+    private void BannerAction_Click(object sender, RoutedEventArgs e) { var action = _bannerAction; HideBanner(); action?.Invoke(); }
+    private void BannerClose_Click(object sender, RoutedEventArgs e) => HideBanner();
+
+    // ===== Rail and top bar =====
+    private void Nav_Checked(object sender, RoutedEventArgs e)
+    {
+        if (_suppressNav || sender is not RadioButton { Tag: string page }) return;
+        if (page == _current.Page && Host.Content is not null) return;
+        Navigate(page);
+        if (_current.Page != page) { _suppressNav = true; foreach (var nav in NavPanel.Children.OfType<RadioButton>()) nav.IsChecked = (string)nav.Tag == (_current.Page == "unit" ? "units" : _current.Page); _suppressNav = false; }
+    }
+    private void Back_Click(object sender, RoutedEventArgs e) => GoBack();
+    private async void Reload_Click(object sender, RoutedEventArgs e) { PhotoCache.Clear(); await ReloadAsync(); }
+    private void Publish_Click(object sender, RoutedEventArgs e) => OpenPublishing((Host.Content as UnitView)?.UnitId);
+    private void Setup_Click(object sender, RoutedEventArgs e) => OpenSetup((Host.Content as UnitView)?.UnitId);
+    private void Theme_Click(object sender, RoutedEventArgs e)
+    {
+        State.Dark = !State.Dark; State.Save();
+        ThemeSwitch.Apply(State.Dark);
+        ApplyThemeLabels();
+        UpdateConnection();
+        Host.Content = CreatePage(_current.Page, _current.Argument);
+    }
+    /// <summary>Used by snapshot runs to render both themes.</summary>
+    internal void SetTheme(bool dark)
+    {
+        if (State.Dark != dark) Theme_Click(this, new RoutedEventArgs());
+    }
+
+    private void ApplyThemeLabels()
+    {
+        ThemeGlyph.Text = State.Dark ? "" : "";
+        ThemeLabel.Text = State.Dark ? "Light theme" : "Dark theme";
+    }
+
+    private void Shell_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var modifiers = Keyboard.Modifiers;
+        if (Palette.Visibility == Visibility.Visible)
+        {
+            if (e.Key == Key.Escape) { ClosePalette(); e.Handled = true; }
+            return;
+        }
+        if ((e.Key is Key.K or Key.F) && modifiers == ModifierKeys.Control) { OpenPalette(""); e.Handled = true; }
+        else if (e.Key == Key.F5) { _ = ReloadAsync(); e.Handled = true; }
+        else if (e.SystemKey == Key.Left && modifiers == ModifierKeys.Alt) { GoBack(); e.Handled = true; }
+        else if (e.Key == Key.A && modifiers == (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Shift)) { OpenSetup((Host.Content as UnitView)?.UnitId); e.Handled = true; }
+    }
+
+    // Typing anywhere (outside a text field) starts a search.
+    private void Shell_PreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (Palette.Visibility == Visibility.Visible || Ui.IsTyping() || e.Text.Length != 1 || !char.IsLetterOrDigit(e.Text[0])) return;
+        if (Keyboard.Modifiers is not (ModifierKeys.None or ModifierKeys.Shift)) return;
+        OpenPalette(e.Text);
+        e.Handled = true;
+    }
+
+    // ===== Command palette =====
+    private void SearchLauncher_Click(object sender, RoutedEventArgs e) => OpenPalette("");
+
+    internal void OpenPalette(string text)
+    {
+        Palette.Visibility = Visibility.Visible;
+        PaletteBox.Text = text;
+        PaletteBox.CaretIndex = text.Length;
+        UpdatePalette();
+        Dispatcher.InvokeAsync(() => PaletteBox.Focus(), DispatcherPriority.Input);
+    }
+
+    private void ClosePalette()
+    {
+        Palette.Visibility = Visibility.Collapsed;
+        PaletteBox.Text = "";
+        SearchLauncher.Focus();
+    }
+
+    private void PaletteBox_TextChanged(object sender, TextChangedEventArgs e) => UpdatePalette();
+
+    private void UpdatePalette()
+    {
+        string query = PaletteBox.Text.Trim();
+        PaletteHint.Visibility = PaletteBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        List<SearchHit> hits;
+        if (query.Length == 0)
+        {
+            var snapshot = Library.Current;
+            var recent = State.PinnedUnitIds.Concat(State.RecentUnitIds).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Select(id => snapshot?.Find(id)).Where(i => i is not null).Take(6)
+                .Select(i => new SearchHit(HitKind.Unit, i!.Title, (State.IsPinned(i.Id) ? "Pinned · " : "Recent · ") + i.AreaAndLocation, i.Id));
+            hits = recent.Concat(Commands().Take(8)).ToList();
+            PaletteFooter.Text = "Type an asset number like 1225 10, a drawing name, a part, or a command · Enter to open · Esc to close";
+        }
+        else
+        {
+            hits = _index.Query(query, 40).ToList();
+            PaletteFooter.Text = hits.Count == 0 ? "No matches. Try fewer words, an asset number, or an Item ID." : $"{hits.Count} matches · ↑↓ to move · Enter to open · Esc to close";
+        }
+        PaletteList.ItemsSource = hits;
+        if (hits.Count > 0) PaletteList.SelectedIndex = 0;
+    }
+
+    private void PaletteBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Down || e.Key == Key.Up)
+        {
+            int count = PaletteList.Items.Count;
+            if (count == 0) return;
+            int index = PaletteList.SelectedIndex + (e.Key == Key.Down ? 1 : -1);
+            PaletteList.SelectedIndex = (index % count + count) % count;
+            PaletteList.ScrollIntoView(PaletteList.SelectedItem);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Enter) { Activate(PaletteList.SelectedItem as SearchHit); e.Handled = true; }
+        else if (e.Key == Key.Escape) { ClosePalette(); e.Handled = true; }
+    }
+
+    private void PaletteList_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left && (e.OriginalSource as FrameworkElement)?.DataContext is SearchHit hit) Activate(hit);
+    }
+    private void PaletteList_KeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Enter) Activate(PaletteList.SelectedItem as SearchHit); }
+    private void PaletteScrim_MouseDown(object sender, MouseButtonEventArgs e) => ClosePalette();
+    private void PaletteCard_MouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    private void Activate(SearchHit? hit)
+    {
+        if (hit is null) return;
+        ClosePalette();
+        switch (hit.Kind)
+        {
+            case HitKind.Unit when hit.UnitId is not null: OpenUnit(hit.UnitId); break;
+            case HitKind.Drawing when hit.UnitId is not null: OpenUnit(hit.UnitId, "drawing:" + hit.Path); break;
+            case HitKind.Part when hit.Tag is PartRecord part: Navigate("parts", part.Id); break;
+            case HitKind.Manual when hit.Tag is ManualRecord manual:
+                if (!string.IsNullOrWhiteSpace(manual.FilePath)) Ui.Open(this, Library.Data.Resolve(manual.FilePath));
+                break;
+            case HitKind.Help when hit.Tag is HelpItem help:
+                try { new SafetyGateSupport.HelpWindow(help, Library.Data) { Owner = this }.ShowDialog(); }
+                catch (Exception error) { Notify("Help could not open: " + error.Message, Level.Warn); }
+                break;
+            case HitKind.Command when hit.CommandId is not null: RunCommand(hit.CommandId); break;
+        }
+    }
+
+    private static IEnumerable<SearchHit> Commands() =>
+    [
+        new(HitKind.Command, "Go to overview", "Plant dashboard", CommandId: "go:home"),
+        new(HitKind.Command, "Browse all units", "Photo gallery by area", CommandId: "go:units"),
+        new(HitKind.Command, "Open work orders", "MaintainX work orders across the plant", CommandId: "go:workorders"),
+        new(HitKind.Command, "Run Library Doctor", "Find missing drawings, broken links and duplicates", CommandId: "go:doctor"),
+        new(HitKind.Command, "Parts and stock", "Spare parts catalog with stockroom quantities", CommandId: "go:parts"),
+        new(HitKind.Command, "Manuals and files", "Manuals, guides and software", CommandId: "go:documents"),
+        new(HitKind.Command, "Recent activity", "Who changed what in the library", CommandId: "go:activity"),
+        new(HitKind.Command, "Publish and print QR", "Google Drive unit guides and QR labels", CommandId: "publish"),
+        new(HitKind.Command, "Plant setup", "Units, assets, parts, manuals, library settings", CommandId: "setup"),
+        new(HitKind.Command, "Reload library", "Read the shared library again (F5)", CommandId: "reload"),
+        new(HitKind.Command, "Check stock again", "Ask the stockroom for current quantities", CommandId: "stock"),
+        new(HitKind.Command, "Switch theme", "Light or dark", CommandId: "theme"),
+        new(HitKind.Command, "Open shared library folder", "Show the library in File Explorer", CommandId: "folder"),
+    ];
+
+    private void RunCommand(string id)
+    {
+        if (id.StartsWith("go:", StringComparison.Ordinal)) { Navigate(id[3..]); return; }
+        switch (id)
+        {
+            case "publish": OpenPublishing((Host.Content as UnitView)?.UnitId); break;
+            case "setup": OpenSetup((Host.Content as UnitView)?.UnitId); break;
+            case "reload": _ = ReloadAsync(); break;
+            case "theme": Theme_Click(this, new RoutedEventArgs()); break;
+            case "folder": Ui.OpenFolder(this, Library.Data.SharedRoot); break;
+            case "stock":
+                if (Library.Current is { } snapshot && !Library.IsOffline) _ = Stock.RefreshAsync(Library.Primary, snapshot.Parts);
+                Navigate("parts");
+                break;
+        }
+    }
+}

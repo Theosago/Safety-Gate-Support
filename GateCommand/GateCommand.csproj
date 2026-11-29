@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>GateCommand</AssemblyName>
+    <RootNamespace>GateCommand</RootNamespace>
+    <Product>Gate Command</Product>
+    <Version>9.0.0</Version>
+    <AssemblyVersion>9.0.0.0</AssemblyVersion>
+    <FileVersion>9.0.0.0</FileVersion>
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <ApplicationIcon>../SafetyGateSupport/Branding/SafetyGateSupport.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The plant-proven engine: shared library formats, Drive/QR publishing, stockroom, MaintainX,
+         Siemens and Hokuyo tools. Gate Command is a new application on top of it. -->
+    <ProjectReference Include="../SafetyGateSupport/SafetyGateSupport.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,98 @@
+<UserControl x:Class="GateCommand.Views.DrawingViewer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="True" FocusVisualStyle="{x:Null}">
+  <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="10">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <!-- Toolbar -->
+      <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="10,8">
+        <DockPanel LastChildFill="False">
+          <ComboBox x:Name="FileBox" DockPanel.Dock="Left" MinWidth="240" MaxWidth="400" DisplayMemberPath="Name" SelectionChanged="FileBox_SelectionChanged" ToolTip="Drawings and guide PDFs assigned to this unit" VerticalAlignment="Center"/>
+          <StackPanel x:Name="PageControls" DockPanel.Dock="Left" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+            <Button x:Name="PrevPage" Style="{StaticResource GcIconButton}" Content="&#xE76B;" Click="PrevPage_Click" ToolTip="Previous page (Page Up)"/>
+            <TextBlock x:Name="PageText" VerticalAlignment="Center" Margin="4,0" Foreground="{DynamicResource InkMuted}" MinWidth="70" TextAlignment="Center"/>
+            <Button x:Name="NextPage" Style="{StaticResource GcIconButton}" Content="&#xE76C;" Click="NextPage_Click" ToolTip="Next page (Page Down)"/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center">
+            <Button Style="{StaticResource GcIconButton}" Content="&#xE71F;" Click="ZoomOut_Click" ToolTip="Zoom out (−)"/>
+            <Button x:Name="ZoomButton" Style="{StaticResource GcGhost}" Click="Fit_Click" MinWidth="58" ToolTip="Fit to window (0)" Padding="6,6"/>
+            <Button Style="{StaticResource GcIconButton}" Content="&#xE8A3;" Click="ZoomIn_Click" ToolTip="Zoom in (+). Ctrl + mouse wheel zooms where you point."/>
+            <Button Style="{StaticResource GcIconButton}" Content="&#xE7AD;" Click="Rotate_Click" ToolTip="Rotate 90° (R)"/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="RevisionsButton" Style="{StaticResource GcGhost}" Click="Revisions_Click" ToolTip="Earlier revisions kept in the asset archive">
+              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE81C;" FontSize="14"/><TextBlock x:Name="RevisionsText" Text="Revisions" Margin="7,0,0,0"/></StackPanel>
+            </Button>
+            <Button x:Name="OpenButton" Style="{StaticResource GcGhost}" Click="Open_Click" ToolTip="Open in the PDF viewer installed on this PC">
+              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE8A7;" FontSize="14"/><TextBlock Text="Open" Margin="7,0,0,0"/></StackPanel>
+            </Button>
+            <Button x:Name="MoreButton" Style="{StaticResource GcIconButton}" Content="&#xE712;" Click="More_Click" ToolTip="Save a copy, DWG, folder…"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- Pair / coverage status -->
+      <Border Grid.Row="1" Padding="14,7" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Background="{DynamicResource SurfaceAlt}">
+        <DockPanel>
+          <TextBlock x:Name="CoverageText" DockPanel.Dock="Right" Style="{StaticResource GcCaption}" Margin="16,0,0,0" VerticalAlignment="Center"/>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock x:Name="PairGlyph" Style="{StaticResource GcIcon}" FontSize="13"/>
+            <TextBlock x:Name="PairText" Margin="8,0,0,0" FontSize="12.5" Foreground="{DynamicResource InkMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- Archived revision banner -->
+      <Border x:Name="ArchiveBanner" Grid.Row="2" Visibility="Collapsed" Background="{DynamicResource GcWarnSoft}" Padding="14,8">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Style="{DynamicResource PrimaryButton}" Content="Back to current drawing" Click="BackToCurrent_Click"/>
+          <TextBlock Style="{StaticResource GcIcon}" Text="&#xE81C;" Foreground="{DynamicResource GcWarn}"/>
+          <TextBlock x:Name="ArchiveText" Margin="10,0" VerticalAlignment="Center" Foreground="{DynamicResource Ink}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        </DockPanel>
+      </Border>
+
+      <!-- Viewer -->
+      <Grid Grid.Row="3" Background="{DynamicResource GcViewer}" ClipToBounds="True">
+        <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="False"
+                      PreviewMouseWheel="Scroller_PreviewMouseWheel" PreviewMouseLeftButtonDown="Scroller_MouseDown"
+                      PreviewMouseMove="Scroller_MouseMove" PreviewMouseLeftButtonUp="Scroller_MouseUp" SizeChanged="Scroller_SizeChanged">
+          <Border x:Name="Sheet" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18" Background="White">
+            <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.22"/></Border.Effect>
+            <Image x:Name="PageImage" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+            <Border.LayoutTransform>
+              <TransformGroup>
+                <ScaleTransform x:Name="Zoom" ScaleX="1" ScaleY="1"/>
+                <RotateTransform x:Name="Turn" Angle="0"/>
+              </TransformGroup>
+            </Border.LayoutTransform>
+          </Border>
+        </ScrollViewer>
+        <StackPanel x:Name="MessagePanel" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Visibility="Collapsed">
+          <TextBlock x:Name="MessageGlyph" Style="{StaticResource GcIcon}" FontSize="36" Foreground="{DynamicResource InkSubtle}" Text="&#xE8A5;"/>
+          <TextBlock x:Name="MessageTitle" Style="{StaticResource GcH3}" HorizontalAlignment="Center" Margin="0,12,0,4" TextWrapping="Wrap" TextAlignment="Center"/>
+          <TextBlock x:Name="MessageText" Style="{StaticResource GcMuted}" TextAlignment="Center"/>
+          <Button x:Name="MessageAction" Style="{DynamicResource PrimaryButton}" HorizontalAlignment="Center" Margin="0,14,0,0" Visibility="Collapsed" Click="MessageAction_Click"/>
+        </StackPanel>
+        <ProgressBar x:Name="Busy" Height="3" VerticalAlignment="Top" IsIndeterminate="True" Visibility="Collapsed"/>
+        <Border x:Name="OrientationNote" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12" CornerRadius="6" Padding="8,3" Background="{DynamicResource Surface}" Opacity="0.92" Visibility="Collapsed">
+          <TextBlock x:Name="OrientationText" Style="{StaticResource GcCaption}"/>
+        </Border>
+      </Grid>
+
+      <!-- Page thumbnails -->
+      <Border x:Name="ThumbStrip" Grid.Row="4" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="10,8" Visibility="Collapsed">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="Thumbs" Orientation="Horizontal"/>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+  </Border>
+</UserControl>

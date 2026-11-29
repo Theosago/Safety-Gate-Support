@@ -190,3 +190,57 @@ jobs:
           path: artifacts/siemens-usb-check/
           if-no-files-found: error
           retention-days: 30
+
+  gate-command:
+    needs: linux-validation
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Publish Gate Command (self-contained Windows x64)
+        run: dotnet publish GateCommand/GateCommand.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o artifacts/gate-command
+      - name: Check bundled OCR and notices
+        shell: pwsh
+        run: |
+          foreach ($file in 'GateCommand.exe','Ocr/tesseract.exe','Ocr/tessdata/eng.traineddata') {
+            if (!(Test-Path (Join-Path 'artifacts/gate-command' $file))) { throw "Missing from the Gate Command package: $file" }
+          }
+      - name: Gate Command behaviour checks and UI snapshots (published executable, isolated sample library)
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'gate-command-snapshots'
+          $exe = (Resolve-Path 'artifacts/gate-command/GateCommand.exe').Path
+          $run = Start-Process -FilePath $exe -ArgumentList @('--snapshot', ('"' + $out + '"')) -PassThru
+          $finished = $run.WaitForExit(600000)
+          if (!$finished) { $run.Kill(); Write-Output 'Gate Command snapshot run timed out.' }
+          if (Test-Path "$out/results.txt") {
+            $results = Get-Content "$out/results.txt"
+            $results
+            '### Gate Command checks' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            '```text' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            $results | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            '```' | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          } else { Write-Output 'No results were written.' }
+          if (Test-Path "$out/compact") {
+            foreach ($file in Get-ChildItem "$out/compact" -Filter *.jpg | Sort-Object Name) {
+              $data = [Convert]::ToBase64String([IO.File]::ReadAllBytes($file.FullName))
+              for ($i = 0; $i -lt $data.Length; $i += 3000) { Write-Output "GCSNAP|$($file.BaseName)|$($data.Substring($i, [Math]::Min(3000, $data.Length - $i)))" }
+            }
+          }
+          if (!$finished -or $run.ExitCode -ne 0) { throw "Gate Command checks failed (exit $($run.ExitCode))." }
+      - name: Record checksum and add guide
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash artifacts/gate-command/GateCommand.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  GateCommand.exe" | Set-Content artifacts/gate-command/GateCommand.exe.sha256 -Encoding ascii
+          Copy-Item docs/GATE_COMMAND.md artifacts/gate-command/README.md
+      - name: Upload Gate Command
+        uses: actions/upload-artifact@v4
+        with:
+          name: GateCommand-Windows-x64
+          path: artifacts/gate-command/
+          if-no-files-found: error
+          retention-days: 30

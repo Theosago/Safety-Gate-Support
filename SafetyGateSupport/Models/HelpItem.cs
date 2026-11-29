@@ -2,6 +2,7 @@ namespace SafetyGateSupport.Models;
 
 public class HelpItem
 {
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? ExtensionData { get; set; }
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Section { get; set; } = "Quick Help";
     public string Title { get; set; } = "";

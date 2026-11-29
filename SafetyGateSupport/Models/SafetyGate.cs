@@ -2,6 +2,7 @@ namespace SafetyGateSupport.Models;
 
 public class SafetyGate
 {
+    [System.Text.Json.Serialization.JsonExtensionData] public Dictionary<string, System.Text.Json.JsonElement>? ExtensionData { get; set; }
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Category { get; set; } = "906 / Outside";
     public string AssetNumber { get; set; } = "";

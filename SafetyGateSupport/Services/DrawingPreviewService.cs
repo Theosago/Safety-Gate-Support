@@ -27,8 +27,12 @@ public static class DrawingPreviewService
     }, token);
 
     private static readonly SemaphoreSlim PdfRenderer = new(1);
-    public static Task<Page> RenderPdfAsync(byte[] bytes, int pageNumber, CancellationToken token) => Task.Run(async () =>
+    public static Task<Page> RenderPdfAsync(byte[] bytes, int pageNumber, CancellationToken token) => RenderPdfAsync(bytes, pageNumber, 2000, token);
+
+    /// <summary>Renders a page whose longer side is <paramref name="maxDimension"/> pixels (thumbnails to high-detail zoom).</summary>
+    public static Task<Page> RenderPdfAsync(byte[] bytes, int pageNumber, int maxDimension, CancellationToken token) => Task.Run(async () =>
     {
+        if (maxDimension is < 64 or > 9000) throw new ArgumentOutOfRangeException(nameof(maxDimension));
         await PdfRenderer.WaitAsync(token);
         try
         {
@@ -36,7 +40,7 @@ public static class DrawingPreviewService
             int pageCount = Conversion.GetPageCount(bytes);
             if (pageNumber < 0 || pageNumber >= pageCount) throw new ArgumentOutOfRangeException(nameof(pageNumber));
             var size = Conversion.GetPageSizes(bytes).ElementAt(pageNumber);
-            double scale = Math.Min(2000 / size.Width, 2000 / size.Height);
+            double scale = Math.Min(maxDimension / size.Width, maxDimension / size.Height);
             using var bitmap = Conversion.ToImage(bytes, page: pageNumber, options: new RenderOptions(
                 Width: Math.Max(1, (int)(size.Width * scale)), Height: Math.Max(1, (int)(size.Height * scale))));
             token.ThrowIfCancellationRequested();

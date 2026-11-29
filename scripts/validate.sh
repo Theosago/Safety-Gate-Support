@@ -4,6 +4,8 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 source scripts/dotnet-env.sh
 dotnet build SafetyGateSupport/SafetyGateSupport.csproj \
     --configuration Release -p:EnableWindowsTargeting=true --nologo
+dotnet build GateCommand/GateCommand.csproj \
+    --configuration Release -p:EnableWindowsTargeting=true --nologo
 dotnet build tools/SiemensUsbCheck/SiemensUsbCheck.csproj \
     --configuration Release --nologo
 dotnet run --project tests/SafetyGateSupport.SiemensValidation/SafetyGateSupport.SiemensValidation.csproj \
