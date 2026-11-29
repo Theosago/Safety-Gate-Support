@@ -14,8 +14,8 @@
 
       <!-- Toolbar -->
       <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,0.5" Padding="10,8">
-        <DockPanel LastChildFill="False">
-          <ComboBox x:Name="FileBox" DockPanel.Dock="Left" MinWidth="240" MaxWidth="400" DisplayMemberPath="Name" SelectionChanged="FileBox_SelectionChanged" ToolTip="Drawings and guide PDFs assigned to this unit" VerticalAlignment="Center"/>
+        <WrapPanel>
+          <ComboBox x:Name="FileBox" MinWidth="200" MaxWidth="360" Margin="0,2,0,2" DisplayMemberPath="Name" SelectionChanged="FileBox_SelectionChanged" ToolTip="Drawings and guide PDFs assigned to this unit" VerticalAlignment="Center"/>
           <StackPanel x:Name="PageControls" DockPanel.Dock="Left" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
             <Button x:Name="PrevPage" Style="{StaticResource GcIconButton}" Content="&#xE76B;" Click="PrevPage_Click" ToolTip="Previous page (Page Up)"/>
             <TextBlock x:Name="PageText" VerticalAlignment="Center" Margin="4,0" Foreground="{DynamicResource InkMuted}" MinWidth="70" TextAlignment="Center"/>
@@ -27,7 +27,7 @@
             <Button Style="{StaticResource GcIconButton}" Content="&#xE8A3;" Click="ZoomIn_Click" ToolTip="Zoom in (+). Ctrl + mouse wheel zooms where you point."/>
             <Button Style="{StaticResource GcIconButton}" Content="&#xE7AD;" Click="Rotate_Click" ToolTip="Rotate 90° (R)"/>
           </StackPanel>
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
             <Button x:Name="RevisionsButton" Style="{StaticResource GcGhost}" Click="Revisions_Click" ToolTip="Earlier revisions kept in the asset archive">
               <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE81C;" FontSize="14"/><TextBlock x:Name="RevisionsText" Text="Revisions" Margin="7,0,0,0"/></StackPanel>
             </Button>
@@ -36,7 +36,7 @@
             </Button>
             <Button x:Name="MoreButton" Style="{StaticResource GcIconButton}" Content="&#xE712;" Click="More_Click" ToolTip="More"/>
           </StackPanel>
-        </DockPanel>
+        </WrapPanel>
       </Border>
 
       <!-- Pair / coverage status -->

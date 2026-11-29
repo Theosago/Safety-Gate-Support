@@ -50,7 +50,7 @@ internal sealed class HomeView : PageBase
         figures.Children.Add(report is null
             ? Tiles.Kpi("", "—", "Library Doctor", "Run a read-only check for missing files and broken links.", Level.Unknown, () => Shell.Navigate("doctor"))
             : Tiles.Kpi("", (report.Problems + report.Warnings).ToString(), report.Problems + report.Warnings == 1 ? "Library Issue" : "Library Issues",
-                report.Problems + report.Warnings == 0 ? $"All clear · checked {TimeText.Ago(report.RunUtc)}" : $"{report.Problems} problems, {report.Warnings} warnings, {report.Tips} tips · {TimeText.Ago(report.RunUtc)}",
+                report.Problems + report.Warnings == 0 ? $"All clear · checked {TimeText.Ago(report.RunUtc)}" : $"{Plural(report.Problems, "problem")}, {Plural(report.Warnings, "warning")}, {Plural(report.Tips, "tip")} · {TimeText.Ago(report.RunUtc)}",
                 report.Problems > 0 ? Level.Bad : report.Warnings > 0 ? Level.Warn : Level.Good, () => Shell.Navigate("doctor")));
         Body.Children.Add(figures);
 
@@ -130,6 +130,8 @@ internal sealed class HomeView : PageBase
         right.Children.Add(Section("On This PC"));
         right.Children.Add(Ui.Card(OfflinePanel()));
     }
+
+    private static string Plural(int count, string word) => count == 1 ? $"1 {word}" : $"{count} {word}s";
 
     private WrapPanel UnitWrap(IEnumerable<UnitItem> items)
     {
