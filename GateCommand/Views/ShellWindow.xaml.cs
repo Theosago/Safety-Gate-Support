@@ -191,10 +191,11 @@ public partial class ShellWindow : Window, IShell
         try
         {
             var data = Library.Primary;
-            var (_, unit) = await Task.Run(() => data.CreateWholeAsset(dialog.Area, dialog.AssetNumber, dialog.Manufacturer, dialog.What, dialog.Location));
+            var (_, unit) = await Task.Run(() => data.CreateWholeAsset(dialog.Area, dialog.AssetNumber, dialog.Manufacturer, dialog.What, dialog.Location, dialog.NoPrint));
             await ReloadAsync();
             OpenUnit(unit.Id);
-            Notify("Asset added. Click the photo area to add its identification photo, then upload its drawing.", Level.Good);
+            Notify(dialog.NoPrint ? "Asset added. Click the photo area to add its identification photo."
+                : "Asset added. Click the photo area to add its identification photo, then upload its drawing.", Level.Good);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {

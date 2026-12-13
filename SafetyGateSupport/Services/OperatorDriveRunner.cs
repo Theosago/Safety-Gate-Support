@@ -94,7 +94,7 @@ internal static class OperatorDriveRunner
                 }
                 var publisher = new OperatorDrivePublisher(drive, LoadPhotoAsync);
                 OperatorPublishSummary? summary = sparePartsOnly ? null :
-                    await publisher.RunAsync(data, root, state, publishNow, progress, token);
+                    await publisher.RunAsync(data, root, state, publishNow, progress, token, automatic: !publishNow);
                 if (state.SyncSharedNotes && !sparePartsOnly)
                 {
                     using var notesTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -125,6 +125,7 @@ internal static class OperatorDriveRunner
     internal static async Task<string> AfterDrawingSavedAsync(DataService data, IReadOnlyCollection<string> unitIds)
     {
         if (!IsSupported(data)) return "";
+        OperatorDrivePublisher.RequestFullPass();
         try
         {
             bool enabled = await Task.Run(() =>
@@ -153,7 +154,8 @@ internal static class OperatorDriveRunner
                 var state = OperatorPublishingState.Load(data.SharedRoot);
                 var pending = unitIds.Where(id => IsPublishingUnit(state, id)).ToHashSet(StringComparer.OrdinalIgnoreCase);
                 if (pending.Count == 0) return null;
-                using var lease = data.AcquireAssetWriteLock();
+                using var lease = data.TryAcquireAssetWriteLock(TimeSpan.FromSeconds(1));
+                if (lease is null) return null;
                 var items = OperatorPublicationSources.ListUnits(data).Where(item => pending.Contains(item.Unit.Id)).ToArray();
                 var resources = data.LoadResources();
                 bool allCurrent = items.Length == pending.Count;
@@ -180,6 +182,7 @@ internal static class OperatorDriveRunner
     {
         if (!IsSupported(data)) throw new InvalidOperationException("Use a connected plant library to add a guide PDF.");
         await Task.Run(() => OperatorPublishingState.SaveGuidePdf(data, root, gateId, unitIds, source, previous));
+        OperatorDrivePublisher.RequestFullPass();
         _ = RunAsync(data);
     }
 
@@ -188,6 +191,7 @@ internal static class OperatorDriveRunner
         if (!IsSupported(data)) throw new InvalidOperationException("Use a connected plant library to remove a guide PDF.");
         string root = Path.GetFullPath(data.SharedRoot);
         await Task.Run(() => OperatorPublishingState.RemoveGuidePdf(data, root, gateId, unitId, path, DateTimeOffset.Now));
+        OperatorDrivePublisher.RequestFullPass();
         // The unit guide on Drive is rebuilt without the PDF at the next publish.
         _ = RunAsync(data);
     }

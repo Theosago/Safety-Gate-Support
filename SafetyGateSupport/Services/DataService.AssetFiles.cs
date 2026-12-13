@@ -11,16 +11,47 @@ public partial class DataService
     {
         public void Dispose() { if (stream is not null) { stream.Dispose(); _heldAssetLocks?.Remove(root); } }
     }
-    internal IDisposable AcquireAssetWriteLock()
+    /// <summary>How long a save waits for another save (on this PC or another one) before giving up.</summary>
+    internal static TimeSpan AssetLockWait { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Takes the library-wide write lock. Saves are short, so a busy lock is waited for instead of
+    /// failing straight away; only a lock held for longer than <see cref="AssetLockWait"/> is reported.
+    /// </summary>
+    internal IDisposable AcquireAssetWriteLock() =>
+        TryAcquireAssetWriteLock(AssetLockWait) ?? throw new IOException(
+            "The shared library is still busy with another save, possibly on another computer. Nothing was changed. Try again in a moment.");
+
+    /// <summary>Background work uses a short wait and skips its turn when the library is busy, so people saving go first.</summary>
+    internal IDisposable? TryAcquireAssetWriteLock(TimeSpan wait)
     {
         string root = Path.GetFullPath(SharedRoot); _heldAssetLocks ??= new(StringComparer.OrdinalIgnoreCase);
         if (_heldAssetLocks.Contains(root)) return new AssetWriteLease(root, null);
         string folder = Path.Combine(root, "_AppData"); Directory.CreateDirectory(folder);
-        FileStream file;
-        try { file = new FileStream(Path.Combine(folder, "asset-files.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
-        catch (IOException error) { throw new IOException("Another file update or layout conversion is in progress. Wait for it to finish, then retry.", error); }
-        _heldAssetLocks.Add(root); return new AssetWriteLease(root, file);
+        string path = Path.Combine(folder, "asset-files.lock");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int delay = 10;
+        while (true)
+        {
+            try
+            {
+                var file = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                _heldAssetLocks.Add(root); return new AssetWriteLease(root, file);
+            }
+            catch (IOException error) when (IsLockBusy(error))
+            {
+                if (clock.Elapsed >= wait) return null;
+                Thread.Sleep(TimeSpan.FromMilliseconds(Math.Min(delay, Math.Max(1, (wait - clock.Elapsed).TotalMilliseconds))));
+                delay = Math.Min(delay * 2, 200);
+            }
+        }
     }
+
+    // Windows reports a file held by another handle as a sharing (32) or lock (33) violation.
+    // Anything else (an unreachable share, for example) is a real error and is reported at once.
+    private static bool IsLockBusy(IOException error) =>
+        error is not FileNotFoundException and not DirectoryNotFoundException and not PathTooLongException &&
+        (!OperatingSystem.IsWindows() || (error.HResult & 0xFFFF) is 32 or 33);
 
     public string[] GetResourceFiles(ResourceDefinition resource, SafetyGate gate) => Directory.GetFiles(resource.Kind.Equals("Photos", StringComparison.OrdinalIgnoreCase) ? ResourceBaseFolder(resource, gate) : ResourceCurrentFolder(resource, gate))
         .Where(p => resource.IncludesFile(Path.GetFileName(p))).ToArray();

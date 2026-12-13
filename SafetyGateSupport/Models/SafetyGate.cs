@@ -15,6 +15,9 @@ public class SafetyGate
     public string PlcModel { get; set; } = "";
     public string PlcNotes { get; set; } = "";
     public string Keywords { get; set; } = "";
+    /// <summary>Equipment that has no electrical print: it is not counted or flagged as missing a drawing.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NoPrint { get; set; }
 
     public string AssetKey => string.IsNullOrWhiteSpace(AssetNumber) ? "Unassigned" : AssetNumber.Trim();
     public string AssetDisplay => AssetKey == "Unassigned" ? "Unassigned" : $"Asset {AssetKey}";

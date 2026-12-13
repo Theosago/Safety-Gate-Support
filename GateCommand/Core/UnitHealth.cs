@@ -12,6 +12,10 @@ public sealed class UnitHealth
     public bool DrawingsUnavailable { get; init; }
     public int PdfCount => Drawings.Count(d => Path.GetExtension(d.Path).Equals(".pdf", StringComparison.OrdinalIgnoreCase));
     public bool HasDrawing => Drawings.Count > 0;
+    /// <summary>The asset is marked as having no electrical print.</summary>
+    public bool NoPrint { get; init; }
+    /// <summary>No drawing where one is expected: what the Home count, the Units filter and Library Doctor report.</summary>
+    public bool MissingDrawing => !HasDrawing && !NoPrint;
     public string Publish { get; init; } = "QR not set up";
     public Level PublishLevel { get; init; } = Level.Unknown;
     public string? PublishDetail { get; init; }
@@ -21,9 +25,10 @@ public sealed class UnitHealth
     public long? MaintainXAssetId { get; init; }
     public string? MaintainXName { get; init; }
 
-    public Level DrawingLevel => DrawingsUnavailable ? Level.Bad : HasDrawing ? Level.Good : Level.Warn;
+    public Level DrawingLevel => DrawingsUnavailable ? Level.Bad : HasDrawing ? Level.Good : NoPrint ? Level.Info : Level.Warn;
     public string DrawingText => DrawingsUnavailable ? "Drawing folder unreachable" : PdfCount switch
     {
+        0 when !HasDrawing && NoPrint => "No print needed",
         0 when HasDrawing => "Drawing (non-PDF)",
         0 => "No drawing",
         1 => "1 drawing",
@@ -112,7 +117,7 @@ public static class HealthScanner
             links.TryGetValue(item.Id, out var asset);
             results[item.Id] = new UnitHealth
             {
-                UnitId = item.Id, Drawings = drawings, DrawingsUnavailable = unavailable,
+                UnitId = item.Id, Drawings = drawings, DrawingsUnavailable = unavailable, NoPrint = item.Gate.NoPrint,
                 Publish = publish, PublishLevel = level, PublishDetail = detail, FolderLink = link,
                 NotesError = notesError, SparePartsError = partsError,
                 MaintainXAssetId = asset?.Id, MaintainXName = asset?.Name

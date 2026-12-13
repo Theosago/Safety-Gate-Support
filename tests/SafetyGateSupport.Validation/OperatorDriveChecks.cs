@@ -27,8 +27,102 @@ internal static class OperatorDriveChecks
         ("Operator notes sync to and from the phone document while preserving previous edits", SharedNotesSyncAsyncTest),
         ("Light column configurations add a drawn chart and their PDF sheet to covered units' QR guides only", () => LightColumnAsync().GetAwaiter().GetResult()),
         ("Batch QR sheets contain every stable unit URL across multiple print pages", CheckQrLabels),
+        ("A save waits for a busy library lock instead of failing, and background work skips its turn", LibraryLockWaits),
+        ("Automatic publishing skips an unchanged library and reads every unit again after a shared change", () => AutomaticPublishingSkipsUnchangedAsync().GetAwaiter().GetResult()),
+        ("An asset can be marked as having no print, from the record or when it is added, and the mark can be cleared", NoPrintAssets),
         ("Larger electrical PDFs open a resumable upload and preserve their file ID on update", () => ResumablePdfAsync().GetAwaiter().GetResult())
     ];
+
+    private static void LibraryLockWaits()
+    {
+        using var library = new Fixture();
+        using var holding = new ManualResetEventSlim();
+        var holder = Task.Run(() =>
+        {
+            using var lease = library.Data.AcquireAssetWriteLock();
+            holding.Set();
+            Thread.Sleep(600);
+        });
+        Require(holding.Wait(TimeSpan.FromSeconds(10)), "The background save never took the library lock.");
+        Require(library.Data.TryAcquireAssetWriteLock(TimeSpan.FromMilliseconds(50)) is null,
+            "Background work should give up quickly while someone else holds the library lock.");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using (library.Data.AcquireAssetWriteLock())
+            Require(clock.Elapsed >= TimeSpan.FromMilliseconds(300), "The second save should have waited for the first to finish.");
+        holder.GetAwaiter().GetResult();
+
+        // A lock held longer than the allowed wait is still reported, with nothing changed.
+        var previous = DataService.AssetLockWait;
+        DataService.AssetLockWait = TimeSpan.FromMilliseconds(150);
+        holding.Reset();
+        using var release = new ManualResetEventSlim();
+        var stuck = Task.Run(() => { using var lease = library.Data.AcquireAssetWriteLock(); holding.Set(); release.Wait(TimeSpan.FromSeconds(10)); });
+        try
+        {
+            Require(holding.Wait(TimeSpan.FromSeconds(10)), "The long save never took the library lock.");
+            bool reported = false;
+            try { using var lease = library.Data.AcquireAssetWriteLock(); }
+            catch (IOException error) { reported = error.Message.Contains("still busy", StringComparison.Ordinal); }
+            Require(reported, "A save that cannot get the lock in time should explain that the library is busy.");
+        }
+        finally { DataService.AssetLockWait = previous; release.Set(); stuck.GetAwaiter().GetResult(); }
+        using (library.Data.AcquireAssetWriteLock()) { }
+    }
+
+    private static async Task AutomaticPublishingSkipsUnchangedAsync()
+    {
+        using var library = new Fixture();
+        using var drive = new FakeDrive();
+        using var http = new HttpClient(drive);
+        var publisher = new OperatorDrivePublisher(new(http, _ => Task.FromResult("fixture")), (_, _) => Task.FromResult<UnitGuidePhoto?>(null));
+        var state = new OperatorPublishingState { PublishAll = true };
+        var yieldBefore = OperatorDrivePublisher.YieldBetweenUnits;
+        OperatorDrivePublisher.YieldBetweenUnits = TimeSpan.Zero;
+        try
+        {
+            library.AddPair(library.Units[0], "Asset 1066 Unit 2", 0);
+            var first = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
+            Require(first.Issues == 0 && first.Published == 2, "The first automatic check should publish both units.");
+            var settle = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
+            Require(settle.Issues == 0 && settle.Published == 0, "Nothing changed, so nothing should be published again.");
+            var idle = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
+            Require(idle is { Published: 0, Current: 0, Issues: 0 }, "An unchanged library should skip the per-unit pass entirely.");
+            var manual = await publisher.RunAsync(library.Data, library.Root, state, false, null, default);
+            Require(manual.Current == 2, "A manual check still reads every unit.");
+
+            // A drawing saved on any PC changes the shared records, so the next automatic check reads every unit.
+            library.AddPair(library.Units[1], "Asset 1066 Unit 3", 0);
+            var changed = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
+            Require(changed.Issues == 0 && changed.Published >= 1 && changed.Published + changed.Current == 2,
+                "A shared change should be picked up by the next automatic check.");
+
+            // A drawing saved on this PC asks for a full pass even before the records are compared.
+            await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
+            OperatorDrivePublisher.RequestFullPass();
+            var requested = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
+            Require(requested.Current == 2, "A requested full pass should read every unit.");
+        }
+        finally { OperatorDrivePublisher.YieldBetweenUnits = yieldBefore; }
+    }
+
+    private static void NoPrintAssets()
+    {
+        using var library = new Fixture();
+        var marked = library.Data.SetAssetNoPrint(library.Gate.Id, true);
+        Require(marked.NoPrint && library.Data.LoadGates().Single(g => g.Id == library.Gate.Id).NoPrint, "The no-print mark should be saved on the asset.");
+        library.Data.SaveGates(library.Data.LoadGates());
+        Require(library.Data.LoadGates().Single(g => g.Id == library.Gate.Id).NoPrint, "Saving assets elsewhere should keep the mark.");
+        library.Data.SetAssetNoPrint(library.Gate.Id, false);
+        Require(!library.Data.LoadGates().Single(g => g.Id == library.Gate.Id).NoPrint, "The mark should clear.");
+        Require(library.Data.LoadRecentAudit(10).Any(entry => entry.Action.Contains("no print", StringComparison.OrdinalIgnoreCase)),
+            "Marking an asset should be in the activity history.");
+        var (added, _) = library.Data.CreateWholeAsset("Assembly", "7701", "", "Roll-up door", "", noPrint: true);
+        Require(library.Data.LoadGates().Single(g => g.Id == added.Id).NoPrint, "An asset added as having no print should keep that mark.");
+        bool refused = false;
+        try { library.Data.SetAssetNoPrint("missing-asset", true); }
+        catch (InvalidOperationException) { refused = true; }
+        Require(refused, "Marking an asset that no longer exists should be refused.");
+    }
 
     private static async Task LightColumnAsync()
     {

@@ -19,7 +19,7 @@ internal sealed class HomeView : PageBase
 
         // ===== Figures =====
         var figures = Tiles.Responsive(200, 5);
-        int withoutDrawing = health?.Units.Values.Count(h => !h.HasDrawing) ?? -1;
+        int withoutDrawing = health?.Units.Values.Count(h => h.MissingDrawing) ?? -1;
         int reported = Shell.PrintRequests?.Requests.Count(r => !r.Resolved) ?? 0;
         figures.Children.Add(Tiles.Kpi("\uE70F", reported.ToString(), "Prints to Update",
             reported == 0 ? "No prints are reported as not matching the equipment." : "Reported from phones and PCs as not matching the equipment.",
@@ -27,7 +27,7 @@ internal sealed class HomeView : PageBase
         figures.Children.Add(withoutDrawing < 0
             ? Tiles.Kpi("", "…", "Electrical Drawings", "Checking drawing folders…", Level.Unknown, () => Shell.Navigate("units"))
             : Tiles.Kpi("", withoutDrawing.ToString(), withoutDrawing == 1 ? "Unit Without a Drawing" : "Units Without a Drawing",
-                withoutDrawing == 0 ? "Every unit has an electrical print." : "Click to see which units still need a PDF + DWG pair.",
+                withoutDrawing == 0 ? "Every unit that needs an electrical print has one." : "Click to see which units still need a PDF + DWG pair.",
                 withoutDrawing == 0 ? Level.Good : Level.Warn, () => Shell.Navigate("units", "status:nodrawing")));
 
         if (health is null || !health.PublishingConfigured)

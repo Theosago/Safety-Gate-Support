@@ -18,6 +18,54 @@ internal sealed class OperatorDrivePublisher(
     OperatorDriveClient drive,
     Func<string, CancellationToken, Task<UnitGuidePhoto?>> loadPhoto)
 {
+    // A publishing PC checks every 30 seconds. Reading every unit's drawings on the shared drive takes
+    // the library lock once per unit, which made saves on every PC collide with the publisher. When the
+    // shared records have not changed since the last clean pass, the per-unit pass is skipped; a full
+    // pass still runs every few minutes to catch files changed outside the app.
+    internal static TimeSpan FullCheckInterval { get; set; } = TimeSpan.FromMinutes(10);
+    internal static TimeSpan BackgroundLockWait { get; set; } = TimeSpan.FromSeconds(2);
+    internal static TimeSpan YieldBetweenUnits { get; set; } = TimeSpan.FromMilliseconds(250);
+    private static readonly object CleanGate = new();
+    private static readonly Dictionary<string, (string Stamp, DateTime CheckedUtc)> CleanPasses = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Makes the next automatic check read every unit (after a drawing or guide PDF was saved here).</summary>
+    internal static void RequestFullPass() { lock (CleanGate) CleanPasses.Clear(); }
+
+    private static bool PassedCleanly(string sharedRoot, string stamp)
+    {
+        lock (CleanGate)
+            return CleanPasses.TryGetValue(sharedRoot, out var last) && last.Stamp == stamp &&
+                DateTime.UtcNow - last.CheckedUtc < FullCheckInterval;
+    }
+
+    private static void MarkClean(string sharedRoot, string stamp)
+    {
+        lock (CleanGate) CleanPasses[sharedRoot] = (stamp, DateTime.UtcNow);
+    }
+
+    /// <summary>Size and write time of the shared records and publishing records; cheap to read on a network drive.</summary>
+    internal static string? LibraryStamp(string sharedRoot)
+    {
+        try
+        {
+            var text = new System.Text.StringBuilder();
+            void Add(string folder, SearchOption option)
+            {
+                if (!Directory.Exists(folder)) return;
+                foreach (string file in Directory.EnumerateFiles(folder, "*.json", option).Order(StringComparer.OrdinalIgnoreCase))
+                {
+                    var info = new FileInfo(file);
+                    text.Append(file).Append(':').Append(info.Exists ? info.Length : -1).Append(':')
+                        .Append(info.Exists ? info.LastWriteTimeUtc.Ticks : 0).Append('|');
+                }
+            }
+            Add(Path.Combine(sharedRoot, "Data"), SearchOption.TopDirectoryOnly);
+            Add(Path.Combine(sharedRoot, "_AppData", "Operator Publishing"), SearchOption.AllDirectories);
+            return Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text.ToString())));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     internal const string ElectricalName = "01 Electrical drawing.pdf";
     internal const string GuideName = "02 Unit guide.pdf";
     internal const string ReportName = "00 Report a print problem.pdf";
@@ -31,7 +79,8 @@ internal sealed class OperatorDrivePublisher(
         List<PartRecord> catalog;
         try
         {
-            using var library = data.AcquireAssetWriteLock();
+            using var library = forceScan ? data.AcquireAssetWriteLock() : data.TryAcquireAssetWriteLock(BackgroundLockWait);
+            if (library is null) return; // Someone is saving; the next check reads the catalog.
             units = OperatorPublicationSources.ListUnits(data).Where(item =>
                 state.Units.TryGetValue(item.Unit.Id, out var entry) &&
                 entry.Folder is { Pending: false } && entry.GateId == item.Gate.Id &&
@@ -124,8 +173,13 @@ internal sealed class OperatorDrivePublisher(
         folder.Parents?.Contains(parent.Id) == true;
 
     internal async Task<OperatorPublishSummary> RunAsync(DataService data, string sharedRoot, OperatorPublishingState state,
-        bool force, IProgress<OperatorPublishProgress>? progress, CancellationToken token)
+        bool force, IProgress<OperatorPublishProgress>? progress, CancellationToken token, bool automatic = false)
     {
+        string? stamp = automatic ? LibraryStamp(sharedRoot) : null;
+        if (automatic && !force && stamp is not null && PassedCleanly(sharedRoot, stamp) &&
+            !state.Units.Values.Any(unit => unit.Error is not null || unit.Folder is { Pending: true }))
+            return new(0, 0, 0);
+        int skipped = 0;
         var units = OperatorPublicationSources.ListUnits(data)
             .Where(u => state.PublishAll || state.Units.TryGetValue(u.Unit.Id, out var entry) && !entry.Paused)
             .ToArray();
@@ -141,6 +195,8 @@ internal sealed class OperatorDrivePublisher(
             token.ThrowIfCancellationRequested();
             if (!Path.GetFullPath(data.SharedRoot).Equals(sharedRoot, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("The shared library changed. Publishing will resume when the library is available.");
+            // A short pause between units leaves a gap for anyone waiting to save.
+            if (i > 0 && automatic && !force && YieldBetweenUnits > TimeSpan.Zero) await Task.Delay(YieldBetweenUnits, token);
             var item = units[i];
             progress?.Report(new(i, units.Length, item.Label));
             if (!state.Units.TryGetValue(item.Unit.Id, out var entry))
@@ -160,7 +216,13 @@ internal sealed class OperatorDrivePublisher(
                 // Capture the same committed revision of each source before releasing the engineering-library lock.
                 try
                 {
-                    using var library = data.AcquireAssetWriteLock();
+                    using var library = force ? data.AcquireAssetWriteLock() : data.TryAcquireAssetWriteLock(BackgroundLockWait);
+                    if (library is null)
+                    {
+                        // Someone is saving. This unit is checked again on the next pass.
+                        skipped++;
+                        continue;
+                    }
                     sources = OperatorPublicationSources.Read(data, item, resources, entry, token);
                     if (!force && entry.Error is null && entry.Fingerprint == sources.Fingerprint &&
                         entry.ReportLink == PrintRequestLinks.ReportLink(reporting, item.Unit.Id, item.Label))
@@ -249,6 +311,7 @@ internal sealed class OperatorDrivePublisher(
             }
         }
         progress?.Report(new(units.Length, units.Length, ""));
+        if (stamp is not null && issues == 0 && skipped == 0) MarkClean(sharedRoot, stamp);
         return new(published, current, issues);
     }
 

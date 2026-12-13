@@ -36,6 +36,7 @@ public partial class UnitView : UserControl, IPage
         _notesSave.Tick += async (_, _) => { _notesSave.Stop(); await SaveNotesAsync(); };
         _notesPoll.Tick += async (_, _) => await PollNotesAsync();
         Viewer.UploadRequested += () => Upload_Click(this, new RoutedEventArgs());
+        Viewer.NoPrintRequested += noPrint => _ = SetNoPrintAsync(noPrint);
         Viewer.ExtraMenu = AddDrawingCommands;
         Unloaded += (_, _) => { _notesSave.Stop(); _notesPoll.Stop(); };
         Loaded += (_, _) =>
@@ -901,6 +902,24 @@ public partial class UnitView : UserControl, IPage
         _ = _shell.ReloadAsync();
     }
 
+    // Equipment without an electrical drawing is marked on the asset, so none of its units is
+    // counted or flagged as missing a print. It can be undone, and drawings can still be uploaded.
+    private async Task SetNoPrintAsync(bool noPrint)
+    {
+        if (!_shell.RequireEditable(noPrint ? "marking an asset as having no print" : "changing the asset's print setting")) return;
+        if (noPrint && _shell.Health?.For(_item.Id) is { HasDrawing: true } &&
+            MessageBox.Show(OwnerWindow, $"{_item.AssetLabel} already has a drawing. Mark it as having no print anyway? Its drawings stay where they are.",
+                "Gate Command", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        try
+        {
+            var data = Data; string gateId = _item.Gate.Id;
+            await Task.Run(() => data.SetAssetNoPrint(gateId, noPrint));
+            _shell.Notify(noPrint ? $"{_item.AssetLabel} is marked as having no print." : $"{_item.AssetLabel} is listed as needing a print again.", Level.Good);
+            await _shell.ReloadAsync();
+        }
+        catch (Exception error) { MessageBox.Show(OwnerWindow, "The print setting was not saved: " + error.Message, "Gate Command"); }
+    }
+
     private void More_Click(object sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu { PlacementTarget = MoreButton, Placement = PlacementMode.Bottom };
@@ -913,6 +932,8 @@ public partial class UnitView : UserControl, IPage
         Add("Report Print Problem…", Editable, () => _shell.ReportPrint(_item));
         Add("Identification Photo…", true, () => Photo_Click(this, new RoutedEventArgs()));
         Add("Edit Unit in Plant Setup…", Editable, () => _shell.OpenSetup(_item.Id));
+        if (_item.Gate.NoPrint) Add("Asset Needs a Print", Editable, () => _ = SetNoPrintAsync(false));
+        else Add("Asset Has No Print", Editable, () => _ = SetNoPrintAsync(true));
         Add("Publish & Print QR…", Editable, () => _shell.OpenPublishing(_item.Id));
         var link = _shell.Health?.For(_item.Id)?.FolderLink;
         Add("Open QR Folder in Browser", !string.IsNullOrWhiteSpace(link), () => Ui.Open(OwnerWindow, link!));

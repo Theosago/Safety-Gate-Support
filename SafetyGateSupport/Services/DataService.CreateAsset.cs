@@ -10,7 +10,7 @@ public partial class DataService
     /// record with its organized folder, one whole-asset unit with explicit empty part and manual lists,
     /// and the default file collections. Same records Plant Setup's + Asset creates.
     /// </summary>
-    public (SafetyGate Gate, SafetySystem Unit) CreateWholeAsset(string area, string assetNumber, string manufacturer, string equipmentType, string location)
+    public (SafetyGate Gate, SafetySystem Unit) CreateWholeAsset(string area, string assetNumber, string manufacturer, string equipmentType, string location, bool noPrint = false)
     {
         area = area.Trim(); assetNumber = assetNumber.Trim();
         if (!IsReady) throw new InvalidOperationException("Connect the shared library first.");
@@ -24,7 +24,7 @@ public partial class DataService
         var gate = new SafetyGate
         {
             Id = Guid.NewGuid().ToString("N"), Category = area, AssetNumber = assetNumber, Manufacturer = maker,
-            Model = "", EquipmentType = equipmentType.Trim(), Location = location.Trim()
+            Model = "", EquipmentType = equipmentType.Trim(), Location = location.Trim(), NoPrint = noPrint
         };
         string folder = AssetFileLayout.SuggestedRoot(gate);
         if (gates.Any(g => g.AssetFolder.Equals(folder, StringComparison.OrdinalIgnoreCase))) folder += " - " + AssetFileLayout.SafeName(area + " - " + maker);

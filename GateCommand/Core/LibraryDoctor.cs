@@ -90,7 +90,7 @@ public static class LibraryDoctor
             {
                 if (unitHealth.DrawingsUnavailable)
                     findings.Add(new(Severity.Problem, "Drawings", $"{item.Title}: drawing folder unreachable", "The folder for this unit's electrical drawings could not be read.", item.Id, FixAction.OpenUnitDrawings));
-                else if (!unitHealth.HasDrawing)
+                else if (unitHealth.MissingDrawing)
                     findings.Add(new(Severity.Warning, "Drawings", $"{item.Title}: no electrical drawing", "Upload the PDF and DWG pair from the unit's Drawing tab.", item.Id, FixAction.OpenUnitDrawings));
 
                 foreach (var drawing in unitHealth.Drawings.Where(d => d.Resource is not null && Path.GetExtension(d.Path).Equals(".pdf", StringComparison.OrdinalIgnoreCase)))

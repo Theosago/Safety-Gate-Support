@@ -51,9 +51,22 @@ public partial class DrawingViewer : UserControl
         if (files.Count == 0)
         {
             Clear();
-            ShowMessage("", "No electrical drawing yet", "Generate the PDF from CAD, then upload the PDF and its DWG together. You choose which units the print covers.",
-                shell.Library.CanEdit ? "Upload Drawing…" : null, () => UploadRequested?.Invoke());
-            PairText.Text = "No drawing assigned to this unit."; PairGlyph.Text = ""; PairGlyph.Foreground = Ui.Res("InkSubtle");
+            bool editable = shell.Library.CanEdit;
+            if (unit.Gate.NoPrint)
+            {
+                ShowMessage("", "This asset has no print", "It is marked as equipment without an electrical drawing, so it is not listed as missing one. If a print is made later, upload it here.",
+                    editable ? "Upload Drawing…" : null, () => UploadRequested?.Invoke());
+                ShowSecondary(editable ? "It Needs a Print" : null, () => NoPrintRequested?.Invoke(false));
+                PairText.Text = "No print for this asset.";
+            }
+            else
+            {
+                ShowMessage("", "No electrical drawing yet", "Generate the PDF from CAD, then upload the PDF and its DWG together. You choose which units the print covers.",
+                    editable ? "Upload Drawing…" : null, () => UploadRequested?.Invoke());
+                ShowSecondary(editable ? "This Asset Has No Print" : null, () => NoPrintRequested?.Invoke(true));
+                PairText.Text = "No drawing assigned to this unit.";
+            }
+            PairGlyph.Text = ""; PairGlyph.Foreground = Ui.Res("InkSubtle");
             CoverageText.Text = "";
             FileChanged?.Invoke(null);
             return;
@@ -65,6 +78,8 @@ public partial class DrawingViewer : UserControl
 
     /// <summary>Raised when the empty state's upload button is used.</summary>
     public event Action? UploadRequested;
+    /// <summary>Raised when the empty state marks the asset as having no print (true) or as needing one (false).</summary>
+    public event Action<bool>? NoPrintRequested;
 
     private void Cancel() { _render?.Cancel(); _thumbs?.Cancel(); _status?.Cancel(); }
 
@@ -482,7 +497,18 @@ public partial class DrawingViewer : UserControl
         MessageAction.Content = action;
         MessageAction.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
         MessagePanel.Visibility = Visibility.Visible;
+        ShowSecondary(null, null);
     }
+
+    private Action? _secondaryAction;
+    private void ShowSecondary(string? text, Action? onAction)
+    {
+        _secondaryAction = onAction;
+        MessageSecondary.Content = text;
+        MessageSecondary.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void MessageSecondary_Click(object sender, RoutedEventArgs e) => _secondaryAction?.Invoke();
 
     private void MessageAction_Click(object sender, RoutedEventArgs e) => _messageAction?.Invoke();
 }

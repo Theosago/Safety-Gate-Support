@@ -32,7 +32,7 @@ internal sealed class UnitsView : PageBase
         if (_area.Length > 0) items = items.Where(i => i.Area.Equals(_area, StringComparison.OrdinalIgnoreCase));
         items = _status switch
         {
-            "nodrawing" => items.Where(i => health?.For(i.Id) is { HasDrawing: false }),
+            "nodrawing" => items.Where(i => health?.For(i.Id) is { MissingDrawing: true }),
             "unpublished" => items.Where(i => health?.For(i.Id) is { PublishLevel: Level.Warn or Level.Bad }),
             "orders" => items.Where(i => Shell.WorkOrders.ForUnit(i.Id).Count > 0),
             "pinned" => items.Where(i => Shell.State.IsPinned(i.Id)),

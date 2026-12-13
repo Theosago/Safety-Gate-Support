@@ -8,6 +8,12 @@ internal sealed class AddAssetDialog : Window
     private readonly TextBox _what = new() { ToolTip = "For example Conveyor, Roll-up door, Press" };
     private readonly TextBox _maker = new();
     private readonly TextBox _location = new();
+    private readonly CheckBox _noPrint = new()
+    {
+        Content = "This equipment has no electrical print",
+        ToolTip = "It won't be listed as missing a drawing. You can still upload one later.",
+        Margin = new Thickness(0, 14, 0, 0)
+    };
     private readonly Button _add;
 
     public AddAssetDialog(IReadOnlyList<string> areas, string preferredArea)
@@ -28,6 +34,7 @@ internal sealed class AddAssetDialog : Window
         Field(panel, "What is it? (optional)", _what);
         Field(panel, "Manufacturer (optional)", _maker);
         Field(panel, "Location (optional)", _location);
+        panel.Children.Add(_noPrint);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
         var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 90 };
         _add = new Button { Content = "Add Asset", IsDefault = true, MinWidth = 100, Margin = new Thickness(8, 0, 0, 0), IsEnabled = false };
@@ -54,4 +61,5 @@ internal sealed class AddAssetDialog : Window
     public string What => _what.Text.Trim();
     public string Manufacturer => _maker.Text.Trim();
     public string Location => _location.Text.Trim();
+    public bool NoPrint => _noPrint.IsChecked == true;
 }

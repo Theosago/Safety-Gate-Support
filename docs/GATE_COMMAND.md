@@ -51,6 +51,36 @@ Uploading drawings and configuration pairs, Publish & print QR, MaintainX settin
 the Siemens, Hokuyo and PLC tools use the same tested workflows as Safety Gate Support, shown inside
 Gate Command.
 
+## Equipment without a print
+
+Some assets have no electrical drawing. Mark them so they stop showing up as missing one:
+
+- On the unit's empty drawing page, click **This Asset Has No Print**, or use **More → Asset Has No
+  Print**. When adding equipment, tick **This equipment has no electrical print** in **Add Asset**.
+- The mark is on the asset, so it covers every unit of that asset and every PC sees it. The unit shows
+  **No print needed** instead of **No drawing**, and it is left out of the Overview's "Units Without a
+  Drawing" count, the **Needs a Drawing** filter and Library Doctor.
+- To undo it, click **It Needs a Print** on the drawing page or use **More → Asset Needs a Print**. A
+  drawing can still be uploaded at any time.
+
+## Saving while others work (9.1)
+
+The shared library lets one save happen at a time. Before 9.1 a save that arrived while another was
+running (from a coworker's PC, or from the publishing PC's background check every 30 seconds) failed at
+once with "Another file update or layout conversion is in progress". Now:
+
+- A save waits for the other one to finish (normally well under a second) and then goes through. Only
+  a save that is still blocked after 30 seconds is reported, and nothing is changed.
+- The publishing PC's 30-second check first compares the shared records' timestamps. When nothing
+  changed it skips reading every unit's drawings, so it no longer occupies the library all day. It
+  still reads every unit every 10 minutes, after a drawing or guide PDF is saved, and whenever
+  **Publish updates now** is used.
+- Background work gives way: when someone is saving, it skips its turn and tries again on the next
+  check.
+
+Every PC that saves to the library should run 9.1 or later (Gate Command, or a Safety Gate Support
+build from the same branch). An older build still fails right away when the library is busy.
+
 ## Prints to Update (report a print from a phone)
 
 When an electrical print doesn't match the equipment, anyone can report it:

@@ -80,6 +80,7 @@
           <TextBlock x:Name="MessageTitle" Style="{StaticResource GcH3}" HorizontalAlignment="Center" Margin="0,12,0,4" TextWrapping="Wrap" TextAlignment="Center"/>
           <TextBlock x:Name="MessageText" Style="{StaticResource GcMuted}" TextAlignment="Center"/>
           <Button x:Name="MessageAction" Style="{DynamicResource PrimaryButton}" HorizontalAlignment="Center" Margin="0,14,0,0" Visibility="Collapsed" Click="MessageAction_Click"/>
+          <Button x:Name="MessageSecondary" Style="{StaticResource GcGhost}" HorizontalAlignment="Center" Margin="0,6,0,0" Visibility="Collapsed" Click="MessageSecondary_Click"/>
         </StackPanel>
         <ProgressBar x:Name="Busy" Height="3" VerticalAlignment="Top" IsIndeterminate="True" Visibility="Collapsed"/>
         <Border x:Name="OrientationNote" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12" CornerRadius="6" Padding="8,3" Background="{DynamicResource Surface}" Opacity="0.92" Visibility="Collapsed">
