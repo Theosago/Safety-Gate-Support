@@ -132,7 +132,11 @@ public partial class AdminWindow : Window
     private void RefreshUnitsForSelectedGate()
     {
         UnitListAdmin.ItemsSource = _selectedGate is null ? null : _units.Where(u => u.GateId == _selectedGate.Id).OrderBy(u => SortNum(u.UnitNumber)).ThenBy(u => u.UnitDisplay).ToList();
-        UnitListAdmin.SelectedItem = null; _selectedUnit = null; PopulateUnit();
+        UnitListAdmin.SelectedItem = null; _selectedUnit = null; _newUnit = false; PopulateUnit();
+        // An asset without numbered units has one whole-asset record. Select it so its photo and
+        // details can be edited straight away instead of showing an empty unit form.
+        if (_selectedGate is not null && _units.Where(u => u.GateId == _selectedGate.Id).ToList() is [{ IsWholeAsset: true } whole])
+            UnitListAdmin.SelectedItem = (UnitListAdmin.ItemsSource as IEnumerable<SafetySystem>)?.FirstOrDefault(u => u.Id == whole.Id);
     }
     private void UnitListAdmin_SelectionChanged(object sender, SelectionChangedEventArgs e) { _selectedUnit = UnitListAdmin.SelectedItem as SafetySystem; _newUnit = false; PopulateUnit(); }
 
@@ -167,7 +171,9 @@ public partial class AdminWindow : Window
         UnitPhotoPreview.Source = null;
         if (string.IsNullOrWhiteSpace(path))
         {
-            UnitPhotoPreviewStatus.Text = "Choose, paste, or drop a photo to preview it before saving the unit.";
+            UnitPhotoPreviewStatus.Text = _selectedUnit is not null && !_newUnit
+                ? "Choose, paste, or drop a photo. It is saved right away."
+                : "Choose, paste, or drop a photo to preview it before saving the unit.";
             return;
         }
 
@@ -296,6 +302,12 @@ public partial class AdminWindow : Window
     private void SaveUnitCore()
     {
         if (_selectedGate is null) { MessageBox.Show("Select a gate first."); return; }
+        if (!_newUnit && _selectedUnit is null)
+        {
+            var existing = _units.Where(u => u.GateId == _selectedGate.Id).ToList();
+            if (existing is [{ IsWholeAsset: true } only]) _selectedUnit = only;
+            else { AdminStatusText.Text = "Select a unit in the list to edit it, or click + Unit to add one."; return; }
+        }
         bool whole = WholeAssetCheck.IsChecked == true;
         var number = whole ? "" : UnitNumberBox.Text.Trim();
         if (!whole && number.Length == 0) { AdminStatusText.Text = "Enter the unit number from its label, or tick Whole asset."; return; }
@@ -394,9 +406,29 @@ public partial class AdminWindow : Window
         _pendingPhotoIsTemporary = false;
     }
 
-    private void SetPendingPhoto(string path, string sourceLabel, bool temporary = false)
+    private async void SetPendingPhoto(string path, string sourceLabel, bool temporary = false)
     {
         CleanupPendingPhotoTemp();
+        // A unit that is already in the library (a whole asset included) gets the photo at once.
+        // Only a unit still being created waits for Save unit.
+        if (!_newUnit && _selectedUnit is { } unit)
+        {
+            try
+            {
+                var check = await IdentificationPhotoLoader.LoadAsync(path);
+                if (_isClosed) return;
+                if (check.Source is null) { AdminStatusText.Text = "This image could not be read. Try a JPG or PNG file."; return; }
+                AdminStatusText.Text = "Saving photo…";
+                string saved = await Task.Run(() => _data.SaveIdentificationPhoto(unit.Id, path));
+                unit.PrimaryPhoto = saved;
+                if (_isClosed) return;
+                if (ReferenceEquals(_selectedUnit, unit)) { UnitPhotoText.Text = saved; LoadUnitPhotoPreview(saved, false); }
+                AdminStatusText.Text = $"Photo saved for {(_gates.FirstOrDefault(g => g.Id == unit.GateId)?.AssetDisplay ?? "the asset")} · {unit.UnitDisplay}. No need to click Save unit.";
+            }
+            catch (Exception error) { if (!_isClosed) AdminStatusText.Text = "The photo was not saved: " + error.Message; }
+            finally { if (temporary) try { File.Delete(path); } catch (Exception) { /* A leftover temp snip is harmless. */ } }
+            return;
+        }
         _pendingPhotoSource = path;
         _pendingPhotoIsTemporary = temporary;
         UnitPhotoText.Text = $"{sourceLabel} (will copy when unit is saved)";

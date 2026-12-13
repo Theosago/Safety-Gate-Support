@@ -37,6 +37,14 @@ public partial class UnitView : UserControl, IPage
         _notesPoll.Tick += async (_, _) => await PollNotesAsync();
         Viewer.UploadRequested += () => Upload_Click(this, new RoutedEventArgs());
         Viewer.NoPrintRequested += noPrint => _ = SetNoPrintAsync(noPrint);
+        // Drop an image file on the photo to make it the identification photo.
+        PhotoButton.AllowDrop = true;
+        PhotoButton.DragOver += (_, e) =>
+        {
+            e.Effects = Editable && DroppedImage(e) is not null ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        };
+        PhotoButton.Drop += (_, e) => { if (DroppedImage(e) is { } file) _ = SavePhotoAsync(file, temporary: false); e.Handled = true; };
         Viewer.ExtraMenu = AddDrawingCommands;
         Unloaded += (_, _) => { _notesSave.Stop(); _notesPoll.Stop(); };
         Loaded += (_, _) =>
@@ -889,17 +897,89 @@ public partial class UnitView : UserControl, IPage
 
     private void WorkOrders_Click(object sender, RoutedEventArgs e) => _shell.OpenMaintainX(_item);
 
+    // The photo area views, adds or replaces the identification photo. A new photo is saved at once,
+    // for a whole asset or a numbered unit alike; there is no separate save step.
     private void Photo_Click(object sender, RoutedEventArgs e)
     {
+        bool hasPhoto = _item.PhotoPath.Length > 0;
         if (!Editable)
         {
-            if (_item.PhotoPath.Length > 0) Ui.Open(OwnerWindow, _item.PhotoPath);
+            if (hasPhoto) Ui.Open(OwnerWindow, _item.PhotoPath);
             return;
         }
+        var menu = new ContextMenu { PlacementTarget = PhotoButton.IsVisible ? PhotoButton : MoreButton, Placement = PlacementMode.Bottom };
+        void Add(string header, Action action)
+        {
+            var item = new MenuItem { Header = header };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+        if (hasPhoto) Add("View Photo", ShowPhotos);
+        Add(hasPhoto ? "Replace Photo…" : "Choose Photo…", ChoosePhoto);
+        Add("Paste Image", PastePhoto);
+        menu.IsOpen = true;
+    }
+
+    private void ShowPhotos()
+    {
         try { new UnitPhotoWindow(Data, _item.Gate, _item.Unit) { Owner = OwnerWindow }.ShowDialog(); }
         catch (Exception error) { MessageBox.Show(OwnerWindow, "The photo could not open: " + error.Message, "Gate Command"); }
-        PhotoCache.Clear();
-        _ = _shell.ReloadAsync();
+    }
+
+    private static readonly string[] PhotoTypes = [".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"];
+
+    private static string? DroppedImage(DragEventArgs e) =>
+        e.Data.GetData(DataFormats.FileDrop) is string[] files
+            ? files.FirstOrDefault(f => PhotoTypes.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+            : null;
+
+    private void ChoosePhoto()
+    {
+        var dialog = new OpenFileDialog { Title = "Choose the identification photo for " + _item.Title, Filter = "Images|*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.tif;*.tiff|All files|*.*" };
+        if (dialog.ShowDialog(OwnerWindow) == true) _ = SavePhotoAsync(dialog.FileName, temporary: false);
+    }
+
+    private void PastePhoto()
+    {
+        try
+        {
+            if (Clipboard.ContainsImage() && Clipboard.GetImage() is { } image)
+            {
+                string folder = Path.Combine(Path.GetTempPath(), "GateCommand", "Clipboard");
+                Directory.CreateDirectory(folder);
+                string temp = Path.Combine(folder, $"Identification_{Guid.NewGuid():N}.png");
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(image));
+                using (var stream = File.Create(temp)) encoder.Save(stream);
+                _ = SavePhotoAsync(temp, temporary: true);
+                return;
+            }
+            if (Clipboard.ContainsFileDropList() &&
+                Clipboard.GetFileDropList().Cast<string>().FirstOrDefault(f => PhotoTypes.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)) is { } file)
+            {
+                _ = SavePhotoAsync(file, temporary: false);
+                return;
+            }
+            MessageBox.Show(OwnerWindow, "There is no image on the clipboard. Use Win + Shift + S to snip one, or choose a photo file.", "Gate Command");
+        }
+        catch (Exception error) { MessageBox.Show(OwnerWindow, "The clipboard image could not be pasted: " + error.Message, "Gate Command"); }
+    }
+
+    private async Task SavePhotoAsync(string path, bool temporary)
+    {
+        try
+        {
+            if (!_shell.RequireEditable("adding a photo")) return;
+            var check = await IdentificationPhotoLoader.LoadAsync(path);
+            if (check.Source is null) { MessageBox.Show(OwnerWindow, "This image could not be read. Try a JPG or PNG file.", "Gate Command"); return; }
+            var data = Data; string unitId = _item.Id;
+            await Task.Run(() => data.SaveIdentificationPhoto(unitId, path));
+            PhotoCache.Clear();
+            _shell.Notify("Identification photo saved.", Level.Good);
+            await _shell.ReloadAsync();
+        }
+        catch (Exception error) { MessageBox.Show(OwnerWindow, "The photo was not saved: " + error.Message, "Gate Command"); }
+        finally { if (temporary) try { File.Delete(path); } catch (Exception) { /* A leftover temp snip is harmless. */ } }
     }
 
     // Equipment without an electrical drawing is marked on the asset, so none of its units is

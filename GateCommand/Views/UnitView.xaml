@@ -64,9 +64,9 @@
       </DockPanel>
       <ScrollViewer x:Name="DetailsScroll" Grid.Column="1" Margin="16,0,0,0" VerticalScrollBarVisibility="Auto">
         <StackPanel>
-          <Button x:Name="PhotoButton" Style="{StaticResource GcCardButton}" Click="Photo_Click" Height="220" ToolTip="Identification photo. Click to enlarge or replace it.">
+          <Button x:Name="PhotoButton" Style="{StaticResource GcCardButton}" Click="Photo_Click" Height="220" ToolTip="Identification photo. Click to view, replace or paste one, or drop an image file here. It saves right away.">
             <Border x:Name="PhotoFrame" CornerRadius="12" Background="{DynamicResource GcNeutralSoft}">
-              <TextBlock x:Name="PhotoEmpty" Text="No identification photo" Style="{StaticResource GcCaption}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <TextBlock x:Name="PhotoEmpty" Text="No identification photo. Click to add one." Style="{StaticResource GcCaption}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
           </Button>
           <Border Style="{StaticResource GcCard}" Margin="0,12,0,0">

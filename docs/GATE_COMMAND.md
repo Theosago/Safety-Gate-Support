@@ -51,6 +51,16 @@ Uploading drawings and configuration pairs, Publish & print QR, MaintainX settin
 the Siemens, Hokuyo and PLC tools use the same tested workflows as Safety Gate Support, shown inside
 Gate Command.
 
+## Identification photos (9.1.1)
+
+Click the photo on a unit's page to view it, **Choose Photo…** / **Replace Photo…**, or **Paste Image**
+(after Win + Shift + S), or drop an image file on it. The photo is saved right away, for an asset with
+no units the same as for a numbered unit; there is no Save step. The previous photo is archived.
+
+In Plant setup, an asset with no numbered units now opens with its whole-asset record selected, and a
+photo chosen for a unit that already exists is saved at once. **Save unit** is only needed for a unit
+you are adding with **+ Unit**, or for other changes such as the unit number.
+
 ## Equipment without a print
 
 Some assets have no electrical drawing. Mark them so they stop showing up as missing one:

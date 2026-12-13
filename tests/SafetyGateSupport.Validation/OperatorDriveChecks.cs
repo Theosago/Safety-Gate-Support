@@ -30,6 +30,7 @@ internal static class OperatorDriveChecks
         ("A save waits for a busy library lock instead of failing, and background work skips its turn", LibraryLockWaits),
         ("Automatic publishing skips an unchanged library and reads every unit again after a shared change", () => AutomaticPublishingSkipsUnchangedAsync().GetAwaiter().GetResult()),
         ("An asset can be marked as having no print, from the record or when it is added, and the mark can be cleared", NoPrintAssets),
+        ("A whole asset's identification photo is saved at once and keeps the rest of the unit record", WholeAssetPhoto),
         ("Larger electrical PDFs open a resumable upload and preserve their file ID on update", () => ResumablePdfAsync().GetAwaiter().GetResult())
     ];
 
@@ -103,6 +104,31 @@ internal static class OperatorDriveChecks
             Require(requested.Current == 2, "A requested full pass should read every unit.");
         }
         finally { OperatorDrivePublisher.YieldBetweenUnits = yieldBefore; }
+    }
+
+    private static void WholeAssetPhoto()
+    {
+        using var library = new Fixture();
+        var (gate, unit) = library.Data.CreateWholeAsset("Assembly", "8800", "", "Conveyor", "");
+        // Someone else changes the unit record after this PC loaded it; saving the photo must keep that change.
+        var units = library.Data.LoadSystems();
+        units.Single(u => u.Id == unit.Id).ReplacementPartIds = ["part-1"];
+        library.Data.SaveSystems(units);
+        string first = Path.Combine(library.DirectoryPath, "label.png");
+        File.WriteAllBytes(first, [0x89, 0x50, 0x4E, 0x47, 1, 2, 3]);
+        string saved = library.Data.SaveIdentificationPhoto(unit.Id, first);
+        var stored = library.Data.LoadSystems().Single(u => u.Id == unit.Id);
+        Require(stored.IsWholeAsset && stored.PrimaryPhoto == saved && File.Exists(library.Data.Resolve(saved)),
+            "The whole asset's photo should be copied into the library and recorded without a separate save.");
+        Require(stored.ReplacementPartIds?.SequenceEqual(["part-1"]) == true, "Saving the photo should keep other changes to the unit record.");
+        Thread.Sleep(5);
+        string second = Path.Combine(library.DirectoryPath, "label2.png");
+        File.WriteAllBytes(second, [0x89, 0x50, 0x4E, 0x47, 4, 5, 6]);
+        string replaced = library.Data.SaveIdentificationPhoto(unit.Id, second);
+        Require(replaced != saved && !File.Exists(library.Data.Resolve(saved)) &&
+            Directory.GetFiles(Path.Combine(Path.GetDirectoryName(library.Data.Resolve(saved))!, "Archive")).Length == 1,
+            "Replacing the photo should archive the previous one.");
+        Require(library.Data.LoadGates().Any(g => g.Id == gate.Id), "The asset should still exist.");
     }
 
     private static void NoPrintAssets()
