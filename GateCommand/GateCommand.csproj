@@ -8,9 +8,9 @@
     <AssemblyName>GateCommand</AssemblyName>
     <RootNamespace>GateCommand</RootNamespace>
     <Product>Gate Command</Product>
-    <Version>9.1.1</Version>
-    <AssemblyVersion>9.1.1.0</AssemblyVersion>
-    <FileVersion>9.1.1.0</FileVersion>
+    <Version>9.1.2</Version>
+    <AssemblyVersion>9.1.2.0</AssemblyVersion>
+    <FileVersion>9.1.2.0</FileVersion>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
     <ApplicationIcon>../SafetyGateSupport/Branding/SafetyGateSupport.ico</ApplicationIcon>

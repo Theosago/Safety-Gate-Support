@@ -61,6 +61,13 @@ In Plant setup, an asset with no numbered units now opens with its whole-asset r
 photo chosen for a unit that already exists is saved at once. **Save unit** is only needed for a unit
 you are adding with **+ Unit**, or for other changes such as the unit number.
 
+## Choosing spare parts and manuals (9.1.2)
+
+**Choose Spare Parts…** and **Choose Manuals…** have **Select All** and **Deselect All**. With a search
+typed, they change only the matching rows (the buttons read **Select All Shown** / **Deselect All
+Shown**), so you can, for example, search "photo eye" and tick every match at once. To give every unit
+on the asset the same list, pick **Every unit on [asset]** under **Apply to** before saving.
+
 ## Equipment without a print
 
 Some assets have no electrical drawing. Mark them so they stop showing up as missing one:

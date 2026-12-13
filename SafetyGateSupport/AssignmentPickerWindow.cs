@@ -33,6 +33,18 @@ public sealed class AssignmentPickerWindow : Window
         var search = new TextBox { MinHeight = 38, ToolTip = "Search by name or ID" };
         AutomationProperties.SetName(search, "Search");
         header.Children.Add(search);
+        // Select or clear everything at once. With a search typed, only the matching rows change.
+        var bulk = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+        var selectAll = new Button { Content = "Select All", MinWidth = 96 };
+        var clearAll = new Button { Content = "Deselect All", MinWidth = 96, Margin = new Thickness(8, 0, 0, 0) };
+        // Gate Command's quiet button style, or Safety Gate Support's.
+        string quiet = Application.Current?.TryFindResource("GcGhost") is Style ? "GcGhost" : "QuietButton";
+        selectAll.SetResourceReference(StyleProperty, quiet);
+        clearAll.SetResourceReference(StyleProperty, quiet);
+        selectAll.Click += (_, _) => SetVisible(true);
+        clearAll.Click += (_, _) => SetVisible(false);
+        bulk.Children.Add(selectAll); bulk.Children.Add(clearAll);
+        header.Children.Add(bulk);
         DockPanel.SetDock(header, Dock.Top); root.Children.Add(header);
 
         var footer = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
@@ -80,11 +92,20 @@ public sealed class AssignmentPickerWindow : Window
             string query = search.Text.Trim();
             foreach (var (option, box) in _rows)
                 box.Visibility = query.Length == 0 || (option.Label + " " + option.Detail).Contains(query, StringComparison.OrdinalIgnoreCase) ? Visibility.Visible : Visibility.Collapsed;
+            selectAll.Content = query.Length == 0 ? "Select All" : "Select All Shown";
+            clearAll.Content = query.Length == 0 ? "Deselect All" : "Deselect All Shown";
         };
+        selectAll.IsEnabled = clearAll.IsEnabled = _rows.Count > 0;
         save.Click += (_, _) => { _result = new(_rows.Where(r => r.Box.IsChecked == true).Select(r => r.Option.Id).ToList(), _wholeAsset.IsChecked == true); DialogResult = true; };
         Content = root;
         UpdateCount();
         Loaded += (_, _) => search.Focus();
+    }
+
+    private void SetVisible(bool selected)
+    {
+        foreach (var (_, box) in _rows)
+            if (box.Visibility == Visibility.Visible) box.IsChecked = selected;
     }
 
     private void UpdateCount() => _count.Text = $"{_rows.Count(r => r.Box.IsChecked == true)} selected";
