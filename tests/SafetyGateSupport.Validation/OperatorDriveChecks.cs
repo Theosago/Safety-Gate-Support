@@ -985,19 +985,19 @@ internal static class OperatorDriveChecks
             if (request.Method == HttpMethod.Patch && !request.RequestUri.AbsolutePath.StartsWith("/upload/", StringComparison.Ordinal))
             {
                 // Metadata only: rename, move between folders, or move to the trash.
-                var target = Items[endpoint];
+                var moved = Items[endpoint];
                 var parameters = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
                 if (parameters["addParents"] is { } add)
                 {
-                    Require(parameters["removeParents"] == target.Parent, "A move should remove the item's current folder.");
-                    target.Parent = add;
+                    Require(parameters["removeParents"] == moved.Parent, "A move should remove the item's current folder.");
+                    moved.Parent = add;
                 }
                 using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
-                if (body.RootElement.TryGetProperty("name", out var renamed)) target.Name = renamed.GetString()!;
-                if (body.RootElement.TryGetProperty("trashed", out var trashed)) target.Trashed = trashed.GetBoolean();
-                target.Revision++;
-                Changed(target);
-                return Json(target.Fields);
+                if (body.RootElement.TryGetProperty("name", out var renamed)) moved.Name = renamed.GetString()!;
+                if (body.RootElement.TryGetProperty("trashed", out var trashed)) moved.Trashed = trashed.GetBoolean();
+                moved.Revision++;
+                Changed(moved);
+                return Json(moved.Fields);
             }
             if (request.Method == HttpMethod.Patch)
             {
