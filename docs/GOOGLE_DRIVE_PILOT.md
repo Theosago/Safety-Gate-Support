@@ -54,7 +54,7 @@ coverage. DWG files stay in the engineering library.
 
 1. Open **Publish & print QR** and select **Publish updates now** if the
    unit folders already exist. Units with replacement parts get
-   **03 Spare parts.pdf** in the same QR folder.
+   **Spare parts.pdf** in the unit's **Files** folder.
 2. Expand **Spare parts and stockroom refresh** to check the plant. The
    publisher starts with the plant already selected on the publishing PC.
    The selected QR stockroom is saved for the shared library.

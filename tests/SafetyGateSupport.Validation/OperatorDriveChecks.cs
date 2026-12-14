@@ -33,6 +33,7 @@ internal static class OperatorDriveChecks
         ("A whole asset's identification photo is saved at once and keeps the rest of the unit record", WholeAssetPhoto),
         ("The QR folder holds one guide and a Files folder with the drawing + DWG, signal column, PLC and scanner files", () => SimplifiedFolderAsync().GetAwaiter().GetResult()),
         ("Files edited or added on Drive come back into the library; old revisions are archived", () => TwoWayFilesAsync().GetAwaiter().GetResult()),
+        ("Upgrading a QR folder from the old layout keeps every Drive ID and leaves only the guide and Files", () => UpgradeOldLayoutAsync().GetAwaiter().GetResult()),
         ("Larger electrical PDFs open a resumable upload and preserve their file ID on update", () => ResumablePdfAsync().GetAwaiter().GetResult())
     ];
 
@@ -180,6 +181,41 @@ internal static class OperatorDriveChecks
                 "A library revision should update the Drive copy in place.");
         }
         finally { OperatorDrivePublisher.YieldBetweenUnits = yieldBefore; }
+    }
+
+    private static async Task UpgradeOldLayoutAsync()
+    {
+        using var library = new Fixture();
+        using var drive = new FakeDrive();
+        using var http = new HttpClient(drive);
+        var publisher = new OperatorDrivePublisher(new(http, _ => Task.FromResult("fixture")), (_, _) => Task.FromResult<UnitGuidePhoto?>(null));
+        var drawing = library.AddPair(library.Units[0], "Old wiring", 0);
+        byte[] pdf = File.ReadAllBytes(drawing.PdfPath), guide = DrawingPdfFixture.TextPage(0), parts = DrawingPdfFixture.TextPage(90);
+        string Md5Of(byte[] bytes) => Convert.ToHexStringLower(MD5.HashData(bytes));
+        // A unit published by an earlier version: everything loose in the QR folder.
+        var root = drive.Create("old-root", OperatorPublishingState.DefaultFolderName, FakeDrive.Folder, "root");
+        var asset = drive.Create("old-asset", "Asset 1066", FakeDrive.Folder, root.Id);
+        var unit = drive.Create("old-unit", "Unit 2", FakeDrive.Folder, asset.Id);
+        var electrical = drive.Create("old-electrical", "01 Electrical drawing.pdf", "application/pdf", unit.Id, pdf);
+        var oldGuide = drive.Create("old-guide", "02 Unit guide.pdf", "application/pdf", unit.Id, guide);
+        var oldParts = drive.Create("old-parts", "03 Spare parts.pdf", "application/pdf", unit.Id, parts);
+        var notes = drive.Create("old-notes", "Operator notes", FakeDrive.Doc, unit.Id);
+        var state = new OperatorPublishingState { PublishAll = true, Root = new(root.Id) };
+        state.Assets[library.Gate.Id] = new(asset.Id);
+        state.Units[library.Units[0].Id] = new()
+        {
+            GateId = library.Gate.Id, Folder = new(unit.Id), Electrical = new(electrical.Id, Md5Of(pdf)), Guide = new(oldGuide.Id, Md5Of(guide)),
+            SpareParts = new(oldParts.Id, Md5Of(parts)), NotesId = notes.Id, PrimaryPdf = library.Data.ToRelative(drawing.PdfPath)
+        };
+        var run = await publisher.RunAsync(library.Data, library.Root, state, false, null, default);
+        var entry = state.Units[library.Units[0].Id];
+        Require(run.Issues == 0, "Upgrading should succeed: " + entry.Error);
+        Require(drive.Children(unit.Id).Select(i => i.Name).Order().SequenceEqual(["1 Unit guide.pdf", "Files"]) && entry.Guide!.Id == oldGuide.Id,
+            "The old guide should be renamed in place and the loose items moved out of the QR folder.");
+        Require(entry.Electrical!.Id == electrical.Id && drive.Items[electrical.Id].Parent == entry.FileFolders["Electrical drawing"].Id &&
+            drive.Items[electrical.Id].Name == "Old wiring.pdf" && drive.Items[oldParts.Id].Parent == entry.FilesFolder!.Id &&
+            drive.Items[oldParts.Id].Name == "Spare parts.pdf" && drive.Items[notes.Id].Parent == entry.FilesFolder.Id && entry.NotesId == notes.Id,
+            "The drawing, spare parts and notes should keep their Drive IDs (and links) inside Files.");
     }
 
     private static async Task TwoWayFilesAsync()

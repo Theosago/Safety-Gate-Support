@@ -51,6 +51,48 @@ Uploading drawings and configuration pairs, Publish & print QR, MaintainX settin
 the Siemens, Hokuyo and PLC tools use the same tested workflows as Safety Gate Support, shown inside
 Gate Command.
 
+## What a unit's QR folder holds (9.2)
+
+Scanning a unit's QR label opens a short folder:
+
+- **1 Unit guide.pdf** — the one main document: photo, unit details, the electrical drawing pages, any
+  supplemental prints and the light column chart, with links to everything else.
+- **2 Report a print problem.pdf** — the form for reporting a print that doesn't match (when phone
+  reporting is set up).
+- **Files** — the actual files:
+  - **Electrical drawing** — the PDF and its DWG
+  - **Signal column** — the `.signal` configuration and its PDF sheet
+  - **PLC** — the asset's PLC backup (every unit on the asset gets it)
+  - **Scanner** — the safety scanner configuration
+  - **Spare parts.pdf** and **Operator notes** (the phone notes document)
+
+Only the current revision of each file is on Drive; older revisions stay in the Archive on Q:. Anyone
+with the QR link can open and download these files, the same as the guide.
+
+**Upgrading:** the first publish with 9.2 tidies each existing QR folder. The old electrical PDF, spare
+parts list and notes move into **Files** and keep their Drive IDs, so printed QR labels and any saved
+links still work.
+
+### Editing files on Drive (two-way)
+
+Someone with **edit** access to the Drive folder can change a file there, for example open the DWG with
+Google Drive for desktop, edit it in AutoCAD and save. Within about a minute the publishing PC:
+
+- makes the Drive version the current file in the Q: library and archives the previous one, the same as
+  a replacement made in the app. Gate Command shows the change; other units that use the same file
+  (a shared print or the asset's PLC backup) get the new version on Drive too.
+- for a DWG saved without its PDF, keeps the "DWG changed, but the PDF has not" warning on the unit
+  until the matching PDF is saved too. Save both and they're recorded as a matched pair again.
+- adds new files dropped into **PLC** or **Scanner** to that unit. New drawings need the PDF and DWG
+  with the same name, and new signal configurations the `.signal` and its PDF; a file on its own is left
+  on Drive and noted once in **Activity**.
+- if the same file was changed on Q: and on Drive since the last sync, keeps the Q: version current and
+  saves the Drive version in the Q: archive as "… Google Drive edit not applied …", so nothing is lost.
+
+Files deleted on Drive are put back from the library; files removed from a unit in the library are moved
+to the Drive trash. Converting a file to a Google format (for example opening a PDF as a Google Doc and
+saving) isn't synced. Drive edits are only picked up while a publishing PC is running.
+
 ## Identification photos (9.1.1)
 
 Click the photo on a unit's page to view it, **Choose Photo…** / **Replace Photo…**, or **Paste Image**
@@ -102,7 +144,7 @@ build from the same branch). An older build still fails right away when the libr
 
 When an electrical print doesn't match the equipment, anyone can report it:
 
-- **From a phone:** scan the unit's QR label and tap **00 Report a print problem** at the top of the
+- **From a phone:** scan the unit's QR label and tap **2 Report a print problem** in the
   folder (the unit guide has the same link). A short Google Form opens with the unit already filled
   in. Say what doesn't match, optionally add a name, and submit. No app or sign-in is needed.
 - **From a PC:** on the unit's drawing, choose **More → Report Print Problem…**.
