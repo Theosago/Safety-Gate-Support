@@ -13,10 +13,45 @@ internal sealed record OperatorPublicationUnit(SafetyGate Gate, SafetySystem Uni
 /// <param name="LightChart">Path is a .signal configuration; the section is the chart drawn from it.</param>
 internal sealed record OperatorGuideSection(string Title, string Path, string? PairId = null, string? ReplacedPath = null, string? PairHash = null, bool LightChart = false);
 
+/// <summary>A current library file that goes into one of the unit's Drive "Files" subfolders.</summary>
+internal sealed record UnitFileSource(string Folder, string Path, string ResourceId, string Category);
+
 internal sealed record OperatorPublicationSources(OperatorGuideSection? Primary, IReadOnlyList<OperatorGuideSection> Sections,
-    string? PhotoPath, string Fingerprint, bool PrimaryReassigned)
+    string? PhotoPath, string Fingerprint, bool PrimaryReassigned, IReadOnlyList<UnitFileSource>? Files = null)
 {
     internal const int MaximumPdfBytes = 80 * 1024 * 1024;
+    internal const long MaximumSyncedFileBytes = 200L * 1024 * 1024;
+
+    /// <summary>Library collections and the Drive subfolder each one is kept in, in display order.</summary>
+    internal static readonly (string Category, string Folder)[] FileFolders =
+    [
+        ("Electrical Drawings", "Electrical drawing"),
+        (DataService.SignalCategory, "Signal column"),
+        ("PLC", "PLC"),
+        ("Scanner Configurations", "Scanner")
+    ];
+
+    internal static IReadOnlyList<UnitFileSource> ReadFiles(DataService data, OperatorPublicationUnit item,
+        IReadOnlyList<ResourceDefinition> resources, CancellationToken token)
+    {
+        var files = new List<UnitFileSource>();
+        foreach (var resource in data.ResourcesFor(item.Gate, item.Unit, resources)
+            .Where(r => r.Kind.Equals("ManagedFiles", StringComparison.OrdinalIgnoreCase)))
+        {
+            token.ThrowIfCancellationRequested();
+            string category = AssetFileLayout.Category(resource);
+            string? folder = FileFolders.FirstOrDefault(f => f.Category == category).Folder;
+            if (folder is null || !Directory.Exists(data.ResourceCurrentFolder(resource, item.Gate))) continue;
+            foreach (string path in data.GetResourceFiles(resource, item.Gate))
+            {
+                string name = System.IO.Path.GetFileName(path);
+                if (name.StartsWith('.') || name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                files.Add(new(folder, RequireSharedFile(data.SharedRoot, path), resource.Id, category));
+            }
+        }
+        return files.DistinctBy(f => f.Path, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(f => f.Folder, StringComparer.Ordinal).ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
 
     internal static OperatorPublicationUnit[] ListUnits(DataService data)
     {
@@ -80,9 +115,11 @@ internal sealed record OperatorPublicationSources(OperatorGuideSection? Primary,
         var light = LightColumnSections(data, item, resources, attachments, token);
         var sections = drawings.Where(f => f != primary).Concat(light).Concat(attachments).ToList();
         if (primary is not null) sections.Insert(0, primary);
+        var files = ReadFiles(data, item, resources, token);
         var fingerprint = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            LayoutVersion = 3,
+            LayoutVersion = 4,
+            Files = files.Select(f => new { f.Folder, Source = Stamp(f.Path) }),
             item.Label,
             item.Gate.Category,
             item.Gate.Location,
@@ -93,7 +130,7 @@ internal sealed record OperatorPublicationSources(OperatorGuideSection? Primary,
             Photos = photo is null ? null : Stamp(photo),
             Pages = sections.Select(f => new { f.Title, f.PairId, f.PairHash, f.LightChart, Source = Stamp(f.Path) })
         });
-        return new(primary, sections, photo, Convert.ToHexString(SHA256.HashData(fingerprint)), reassigned);
+        return new(primary, sections, photo, Convert.ToHexString(SHA256.HashData(fingerprint)), reassigned, files);
     }
 
     // Each signal column configuration covering the unit: a chart drawn from the .signal file and,

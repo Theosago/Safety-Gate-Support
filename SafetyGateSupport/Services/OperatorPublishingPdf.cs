@@ -26,7 +26,7 @@ internal static class OperatorPublishingPdf
         Accent = (0, 102, 108), Pale = (237, 244, 246), Line = (192, 209, 216), White = (255, 255, 255);
 
     internal static byte[] Guide(OperatorPublicationUnit item, UnitGuidePhoto? photo, IReadOnlyList<GuidePdfSource> sources,
-        string folderLink, string? drawingLink, string? notesLink, string? reportLink = null)
+        string folderLink, string? drawingLink, string? notesLink, string? reportLink = null, string? filesLink = null, string? sparePartsLink = null)
     {
         using var document = new PdfDocumentBuilder(1.7);
         document.DocumentInformation.Title = item.Label + " - Unit guide";
@@ -95,6 +95,9 @@ internal static class OperatorPublishingPdf
         double next = 36;
         if (drawingLink is not null) next += WebLink(cover, "Open standalone electrical PDF", drawingLink, next, 102, bold) + 22;
         if (notesLink is not null) next += WebLink(cover, "Open operator notes", notesLink, next, 102, bold) + 22;
+        double second = 36;
+        if (filesLink is not null) second += WebLink(cover, "All files: drawing + DWG, signal column, PLC, scanner", filesLink, second, 124, bold) + 22;
+        if (sparePartsLink is not null) WebLink(cover, "Spare parts", sparePartsLink, second, 124, bold);
         if (reportLink is not null) WebLink(cover, "Print doesn't match? Report it", reportLink, 36, 80, bold);
         Footer(cover, folderLink, normal, "Unit overview");
 
@@ -338,7 +341,7 @@ internal static class OperatorPublishingPdf
         if (MobileSupportExporter.ValidLink(reportLink)) Link(page, new UriAction(reportLink), new PdfRectangle(36, buttonY, 576, buttonY + buttonH));
         Text(page, "What happens next", 36, 310, 15, bold, Ink, 540);
         Text(page, "The engineering team sees your report on their PC and updates the", 36, 284, 12, normal, Muted, 540);
-        Text(page, "drawing. Until then, keep using 01 Electrical drawing in this folder", 36, 266, 12, normal, Muted, 540);
+        Text(page, "drawing. Until then, keep using the Unit guide in this folder", 36, 266, 12, normal, Muted, 540);
         Text(page, "and tell your supervisor about anything unsafe right away.", 36, 248, 12, normal, Muted, 540);
         Footer(page, folderLink, normal, "Report a print problem");
         return document.Build();

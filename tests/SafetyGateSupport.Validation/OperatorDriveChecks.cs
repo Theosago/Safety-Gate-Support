@@ -31,6 +31,8 @@ internal static class OperatorDriveChecks
         ("Automatic publishing skips an unchanged library and reads every unit again after a shared change", () => AutomaticPublishingSkipsUnchangedAsync().GetAwaiter().GetResult()),
         ("An asset can be marked as having no print, from the record or when it is added, and the mark can be cleared", NoPrintAssets),
         ("A whole asset's identification photo is saved at once and keeps the rest of the unit record", WholeAssetPhoto),
+        ("The QR folder holds one guide and a Files folder with the drawing + DWG, signal column, PLC and scanner files", () => SimplifiedFolderAsync().GetAwaiter().GetResult()),
+        ("Files edited or added on Drive come back into the library; old revisions are archived", () => TwoWayFilesAsync().GetAwaiter().GetResult()),
         ("Larger electrical PDFs open a resumable upload and preserve their file ID on update", () => ResumablePdfAsync().GetAwaiter().GetResult())
     ];
 
@@ -84,10 +86,7 @@ internal static class OperatorDriveChecks
             library.AddPair(library.Units[0], "Asset 1066 Unit 2", 0);
             var first = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
             Require(first.Issues == 0 && first.Published == 2, "The first automatic check should publish both units.");
-            var settle = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
-            Require(settle.Issues == 0 && settle.Published == 0, "Nothing changed, so nothing should be published again.");
-            var idle = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
-            Require(idle is { Published: 0, Current: 0, Issues: 0 }, "An unchanged library should skip the per-unit pass entirely.");
+            Require(await SettlesAsync(), "An unchanged library should soon skip the per-unit pass entirely, without publishing anything again.");
             var manual = await publisher.RunAsync(library.Data, library.Root, state, false, null, default);
             Require(manual.Current == 2, "A manual check still reads every unit.");
 
@@ -96,12 +95,151 @@ internal static class OperatorDriveChecks
             var changed = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
             Require(changed.Issues == 0 && changed.Published >= 1 && changed.Published + changed.Current == 2,
                 "A shared change should be picked up by the next automatic check.");
+            Require(await SettlesAsync(), "The library should settle again after the change.");
 
             // A drawing saved on this PC asks for a full pass even before the records are compared.
-            await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
             OperatorDrivePublisher.RequestFullPass();
             var requested = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
             Require(requested.Current == 2, "A requested full pass should read every unit.");
+        }
+        finally { OperatorDrivePublisher.YieldBetweenUnits = yieldBefore; }
+
+        async Task<bool> SettlesAsync()
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                var run = await publisher.RunAsync(library.Data, library.Root, state, false, null, default, automatic: true);
+                if (run.Published != 0 || run.Issues != 0) return false;
+                if (run is { Current: 0 }) return true;
+            }
+            return false;
+        }
+    }
+
+    private sealed record FilesFixture(Fixture Library, FakeDrive Drive, OperatorDrivePublisher Publisher, OperatorPublishingState State,
+        DataService.PairUploadResult Drawing, string Plc, string Scanner, (string Signal, string Pdf) Signal) : IDisposable
+    {
+        internal OperatorUnitPublication Entry(int unit) => State.Units[Library.Units[unit].Id];
+        internal Task<OperatorPublishSummary> RunAsync() => Publisher.RunAsync(Library.Data, Library.Root, State, false, null, default, automatic: true);
+        public void Dispose() { Drive.Dispose(); Library.Dispose(); }
+    }
+
+    private static FilesFixture BuildFilesFixture()
+    {
+        var library = new Fixture();
+        var drive = new FakeDrive();
+        var publisher = new OperatorDrivePublisher(new(new HttpClient(drive), _ => Task.FromResult("fixture")), (_, _) => Task.FromResult<UnitGuidePhoto?>(null));
+        var drawing = library.AddPair(library.Units[0], "Unit 2 wiring", 0, unitIds: [library.Units[0].Id]);
+        string source = Path.Combine(library.DirectoryPath, "sources");
+        Directory.CreateDirectory(source);
+        string plc = Path.Combine(source, "Gate PLC backup.zip"), scanner = Path.Combine(source, "Unit 2 scanner.uam");
+        File.WriteAllBytes(plc, [1, 2, 3, 4]);
+        File.WriteAllBytes(scanner, [9, 8, 7]);
+        string plcPath = library.Data.AssignAssetFile(library.Gate, library.Units[0], plc, "PLC");
+        string scannerPath = library.Data.AssignAssetFile(library.Gate, library.Units[0], scanner, "Scanner Configurations");
+        string signal = Path.Combine(source, "Column.signal"), sheet = Path.Combine(source, "Column.pdf");
+        File.WriteAllBytes(signal, SignalFixture());
+        File.WriteAllBytes(sheet, DrawingPdfFixture.TextPage(0));
+        var pair = library.Data.SaveSignalPair(library.Gate, library.Units[0], signal, sheet);
+        return new(library, drive, publisher, new OperatorPublishingState { PublishAll = true }, drawing, plcPath, scannerPath, pair);
+    }
+
+    private static async Task SimplifiedFolderAsync()
+    {
+        using var f = BuildFilesFixture();
+        var yieldBefore = OperatorDrivePublisher.YieldBetweenUnits;
+        OperatorDrivePublisher.YieldBetweenUnits = TimeSpan.Zero;
+        try
+        {
+            var run = await f.RunAsync();
+            Require(run.Issues == 0 && run.Published == 2, "Publishing should succeed: " + string.Join("; ", f.State.Units.Values.Select(u => u.Error).OfType<string>()));
+            var unit = f.Entry(0);
+            Require(f.Drive.Children(unit.Folder!.Id).Select(i => i.Name).Order().SequenceEqual(["1 Unit guide.pdf", "Files"]),
+                "The QR folder should hold one guide and one Files folder.");
+            Require(f.Drive.Children(unit.FilesFolder!.Id).Where(i => i.MimeType == FakeDrive.Folder).Select(i => i.Name).Order()
+                .SequenceEqual(["Electrical drawing", "PLC", "Scanner", "Signal column"]), "Files should have the four subfolders.");
+            string[] Names(OperatorUnitPublication entry, string folder) => f.Drive.Children(entry.FileFolders[folder].Id).Select(i => i.Name).Order().ToArray();
+            Require(Names(unit, "Electrical drawing").SequenceEqual(["Unit 2 wiring.dwg", "Unit 2 wiring.pdf"]) &&
+                f.Drive.Items[unit.Electrical!.Id].Name == "Unit 2 wiring.pdf", "The drawing PDF and DWG should be in Electrical drawing.");
+            Require(Names(unit, "PLC").SequenceEqual(["Gate PLC backup.zip"]) && Names(unit, "Scanner").SequenceEqual(["Unit 2 scanner.uam"]) &&
+                Names(unit, "Signal column").SequenceEqual(["Column.pdf", "Column.signal"]), "PLC, scanner and signal column files should be in their folders.");
+            Require(f.Drive.Items[f.Entry(0).Files.Values.Single(x => x.Folder == "PLC").Id].Bytes!.SequenceEqual(File.ReadAllBytes(f.Plc)),
+                "The PLC backup should keep its exact bytes.");
+            var other = f.Entry(1);
+            Require(Names(other, "PLC").SequenceEqual(["Gate PLC backup.zip"]) && Names(other, "Electrical drawing").Length == 0 &&
+                Names(other, "Scanner").Length == 0, "The asset's PLC backup covers every unit; unit-specific files stay with their unit.");
+
+            // A new library revision updates the same Drive file in place.
+            string id = unit.Files.Values.Single(x => x.Folder == "Scanner").Id;
+            string revised = Path.Combine(f.Library.DirectoryPath, "sources", "Unit 2 scanner.uam");
+            File.WriteAllBytes(revised, [5, 5, 5, 5]);
+            var resource = f.Library.Data.LoadResources().Single(r => r.StorageCategory == "Scanner Configurations").ForUnit(f.Library.Units[0].Id);
+            f.Library.Data.ReplaceAssetFile(resource, f.Library.Gate, f.Scanner, revised);
+            await f.RunAsync();
+            Require(unit.Files.Values.Single(x => x.Folder == "Scanner").Id == id && f.Drive.Items[id].Bytes!.SequenceEqual(new byte[] { 5, 5, 5, 5 }),
+                "A library revision should update the Drive copy in place.");
+        }
+        finally { OperatorDrivePublisher.YieldBetweenUnits = yieldBefore; }
+    }
+
+    private static async Task TwoWayFilesAsync()
+    {
+        using var f = BuildFilesFixture();
+        var yieldBefore = OperatorDrivePublisher.YieldBetweenUnits;
+        OperatorDrivePublisher.YieldBetweenUnits = TimeSpan.Zero;
+        try
+        {
+            await f.RunAsync();
+            await f.RunAsync();   // Starts following Drive's change list.
+            var unit = f.Entry(0);
+            var drawing = f.Library.Data.LoadResources().Single(r => r.StorageCategory == "Electrical Drawings");
+
+            // Someone opens the DWG from Drive, edits it and saves it back.
+            string dwgId = unit.Files.Values.Single(x => f.Drive.Items[x.Id].Name == "Unit 2 wiring.dwg").Id;
+            byte[] before = File.ReadAllBytes(f.Drawing.DwgPath), edited = [.. before, 42];
+            f.Drive.EditFile(dwgId, edited);
+            var pulled = await f.RunAsync();
+            string archive = Path.Combine(f.Library.Root, "Assets", "Asset 1066", "Archive", "Electrical Drawings");
+            Require(pulled.Issues == 0 && File.ReadAllBytes(f.Drawing.DwgPath).SequenceEqual(edited) &&
+                Directory.GetFiles(archive).Any(path => File.ReadAllBytes(path).SequenceEqual(before)),
+                "A DWG saved on Drive should become the library's current DWG, with the previous one archived.");
+            var status = DrawingPairStatus.Check(f.Library.Data, f.Library.Gate, drawing, f.Drawing.PdfPath, default);
+            Require(status.NeedsAttention && status.Message.StartsWith("DWG changed", StringComparison.Ordinal),
+                "A DWG edited alone should still say its PDF may be out of date.");
+
+            // Then the matching PDF is saved too: the pair is recorded as matched again.
+            byte[] pdf = DrawingPdfFixture.TextPage(90);
+            f.Drive.EditFile(unit.Electrical!.Id, pdf);
+            await f.RunAsync();
+            drawing = f.Library.Data.LoadResources().Single(r => r.StorageCategory == "Electrical Drawings");
+            Require(File.ReadAllBytes(f.Drawing.PdfPath).SequenceEqual(pdf) &&
+                !DrawingPairStatus.Check(f.Library.Data, f.Library.Gate, drawing, f.Drawing.PdfPath, default).Message.StartsWith("DWG changed", StringComparison.Ordinal),
+                "With both halves updated from Drive the pair should be recorded together.");
+
+            // Saving from a program that replaces the file (new Drive ID, same name) is still recognised.
+            string plcId = unit.Files.Values.Single(x => x.Folder == "PLC").Id;
+            f.Drive.Items[plcId].Trashed = true;
+            f.Drive.EditFile(plcId, f.Drive.Items[plcId].Bytes!);
+            var replacement = f.Drive.UploadFile(unit.FileFolders["PLC"].Id, "Gate PLC backup.zip", [7, 7, 7]);
+            await f.RunAsync();
+            Require(File.ReadAllBytes(f.Plc).SequenceEqual(new byte[] { 7, 7, 7 }) && unit.Files.Values.Single(x => x.Folder == "PLC").Id == replacement.Id,
+                "A same-name file that replaced the Drive copy should update the library.");
+            Require(f.Drive.Items[f.Entry(1).Files.Values.Single(x => x.Folder == "PLC").Id].Bytes!.SequenceEqual(new byte[] { 7, 7, 7 }) ||
+                (await f.RunAsync()).Issues == 0 && f.Drive.Items[f.Entry(1).Files.Values.Single(x => x.Folder == "PLC").Id].Bytes!.SequenceEqual(new byte[] { 7, 7, 7 }),
+                "Other units' copies of the asset's PLC backup should follow the new revision.");
+
+            // A new file added on Drive becomes a library file; a drawing without its DWG is left alone and reported once.
+            f.Drive.UploadFile(unit.FileFolders["Scanner"].Id, "Spare scanner.uam", [3, 3]);
+            f.Drive.UploadFile(unit.FileFolders["Electrical drawing"].Id, "Loose sheet.pdf", DrawingPdfFixture.TextPage(0));
+            await f.RunAsync();
+            var scanners = f.Library.Data.LoadResources().Single(r => r.StorageCategory == "Scanner Configurations").ForUnit(f.Library.Units[0].Id);
+            Require(f.Library.Data.GetResourceFiles(scanners, f.Library.Gate).Any(path => Path.GetFileName(path) == "Spare scanner.uam"),
+                "A scanner file added on Drive should be added to the unit in the library.");
+            int notices() => f.Library.Data.LoadRecentAudit(500).Count(entry => entry.Action == "Google Drive file not added");
+            int reported = notices();
+            await f.RunAsync();
+            Require(reported == 1 && notices() == 1 && !Directory.GetFiles(Path.GetDirectoryName(f.Drawing.PdfPath)!).Any(p => p.Contains("Loose sheet")),
+                "A lone PDF should not be added as a drawing, and the reason should be recorded once.");
         }
         finally { OperatorDrivePublisher.YieldBetweenUnits = yieldBefore; }
     }
@@ -290,13 +428,21 @@ internal static class OperatorDriveChecks
         Require(revised.Published == 1 && unit.Folder!.Id == originalFolder && unit.Electrical!.Id == originalElectrical &&
             unit.Guide!.Id == originalGuide && unit.NotesId == originalNotes &&
             drive.Items[originalElectrical].Bytes!.SequenceEqual(File.ReadAllBytes(second.PdfPath)), "A normal renamed pair upload should update the existing Drive files in place.");
-        Require(drive.Items.Values.Count(f => f.Parent == originalFolder) == 3, "Publishing the revision must not create duplicate PDFs or notes.");
+        Require(drive.Children(originalFolder).Select(f => f.Name).Order().SequenceEqual(["1 Unit guide.pdf", "Files"]),
+            "The QR folder should hold only the unit guide and the Files folder, with no duplicates.");
+        Require(drive.Children(unit.FilesFolder!.Id).Count(f => f.MimeType == FakeDrive.Doc) == 1 &&
+            drive.Children(unit.FileFolders["Electrical drawing"].Id).Select(f => f.Name).Order().SequenceEqual(["Wiring B.dwg", "Wiring B.pdf"]),
+            "Files should hold the notes and the current drawing PDF and DWG only.");
 
+        // Changed on Drive and in the library: the library stays current and the Drive edit is kept on Q.
         var third = library.AddPair(library.Units[0], "Wiring C", 90, second.PdfPath);
-        drive.Items[originalElectrical].Bytes = DrawingPdfFixture.TextPage(270);
+        byte[] driveEdit = DrawingPdfFixture.TextPage(270);
+        drive.Items[originalElectrical].Bytes = driveEdit;
         var conflict = await publisher.RunAsync(library.Data, library.Root, state, false, null, default);
-        Require(conflict.Issues == 1 && !drive.Items[originalElectrical].Bytes!.SequenceEqual(File.ReadAllBytes(third.PdfPath)),
-            "A conflicting Drive edit should be preserved while the source remains on Q.");
+        string archive = Path.Combine(library.Root, "Assets", "Asset 1066", "Archive", "Electrical Drawings");
+        Require(conflict.Issues == 0 && drive.Items[originalElectrical].Bytes!.SequenceEqual(File.ReadAllBytes(third.PdfPath)) &&
+            Directory.GetFiles(archive).Any(path => path.Contains("Google Drive edit not applied") && File.ReadAllBytes(path).SequenceEqual(driveEdit)),
+            "A conflicting Drive edit should be kept on Q while the library revision stays current.");
     }
 
     private static async Task ImportPilotAsync()
@@ -335,6 +481,9 @@ internal static class OperatorDriveChecks
             drive.Items[pdf.Id].Bytes!.SequenceEqual(File.ReadAllBytes(replacement.PdfPath)),
             "Upgrade and an unpaired-source rename should keep the old folder, file and notes IDs.");
         Require(state.Units[library.Units[1].Id].Folder!.Id != unit.Id, "Bulk publish should create additional folders under the existing root.");
+        Require(drive.Items[pdf.Id].Parent == imported.FileFolders["Electrical drawing"].Id && drive.Items[notes.Id].Parent == imported.FilesFolder!.Id &&
+            drive.Children(unit.Id).Select(f => f.Name).Order().SequenceEqual(["1 Unit guide.pdf", "Files"]),
+            "Upgrading should move the existing drawing and notes into Files with the same IDs, leaving only the guide and Files.");
     }
 
     private static void SharedNotesSyncAsyncTest() => VerifySharedNotesAsync().GetAwaiter().GetResult();
@@ -720,16 +869,41 @@ internal static class OperatorDriveChecks
         internal const string Doc = "application/vnd.google-apps.document";
         internal sealed record Item(string Id, string Name, string MimeType, string? Parent, string? DriveId)
         {
+            internal string Name { get; set; } = Name;
+            internal string? Parent { get; set; } = Parent;
+            internal bool Trashed { get; set; }
             internal byte[]? Bytes { get; set; }
             internal string Notes { get; set; } = "";
             internal int Revision { get; set; } = 1;
+            internal string? Md5 => Bytes is null ? null : Convert.ToHexStringLower(MD5.HashData(Bytes));
             internal object Fields => new
             {
-                id = Id, mimeType = MimeType, driveId = DriveId, parents = Parent is null ? null : new[] { Parent },
-                md5Checksum = Bytes is null ? null : Convert.ToHexStringLower(MD5.HashData(Bytes)),
-                version = Revision.ToString()
+                id = Id, name = Name, mimeType = MimeType, driveId = DriveId, parents = Parent is null ? null : new[] { Parent },
+                md5Checksum = Md5, version = Revision.ToString(), trashed = Trashed
             };
         }
+
+        // Drive's change list: every create or edit gets the next position.
+        private readonly List<(int Position, string Id)> _changes = new();
+        private void Changed(Item item) => _changes.Add((_changes.Count + 1, item.Id));
+
+        /// <summary>Someone edits a file on Drive (for example saving a DWG from AutoCAD).</summary>
+        internal void EditFile(string id, byte[] bytes)
+        {
+            var item = Items[id];
+            item.Bytes = bytes;
+            item.Revision++;
+            Changed(item);
+        }
+
+        /// <summary>Someone uploads a new file into a Drive folder.</summary>
+        internal Item UploadFile(string parent, string name, byte[] bytes)
+        {
+            var item = Create("user-" + ++_nextId, name, "application/octet-stream", parent, bytes, Items[parent].DriveId);
+            return item;
+        }
+
+        internal IEnumerable<Item> Children(string parent) => Items.Values.Where(item => item.Parent == parent && !item.Trashed);
         internal Dictionary<string, Item> Items { get; } = new();
         internal bool LoseNextFolderReply { get; set; }
         internal bool LoseNextPdfReply { get; set; }
@@ -754,6 +928,7 @@ internal static class OperatorDriveChecks
         {
             var item = new Item(id, name, mime, parent, driveId) { Bytes = bytes };
             Items.Add(id, item);
+            Changed(item);
             return item;
         }
 
@@ -765,14 +940,29 @@ internal static class OperatorDriveChecks
             if (request.RequestUri.Host == "docs.googleapis.com") return await NotesRequestAsync(request, endpoint, token);
             if (request.Method == HttpMethod.Get && endpoint == "generateIds")
                 return Json(new { ids = new[] { "generated-" + ++_nextId } });
+            if (request.Method == HttpMethod.Get && endpoint == "startPageToken")
+                return Json(new { startPageToken = _changes.Count.ToString() });
+            if (request.Method == HttpMethod.Get && endpoint == "changes")
+            {
+                int after = int.Parse(System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query)["pageToken"]!);
+                var changed = _changes.Where(change => change.Position > after).Select(change => Items[change.Id]).ToArray();
+                return Json(new
+                {
+                    changes = changed.Select(item => new { fileId = item.Id, removed = false, file = new { parents = item.Parent is null ? null : new[] { item.Parent }, md5Checksum = item.Md5 } }),
+                    newStartPageToken = _changes.Count.ToString()
+                });
+            }
+            if (request.Method == HttpMethod.Get && query.Contains("alt=media"))
+                return new(HttpStatusCode.OK) { Content = new ByteArrayContent(Items[endpoint].Bytes!) };
             if (request.Method == HttpMethod.Get && endpoint == "files")
             {
                 var parents = Items.Values.Where(item => query.Contains($"'{item.Id}' in parents")).ToArray();
                 string? driveId = parents.Select(parent => parent.DriveId).Distinct().Single();
                 Require(driveId is null ? query.Contains("corpora=user") && !query.Contains("driveId=")
                     : query.Contains("corpora=drive") && query.Contains("driveId=" + driveId), "Use the correct Drive search corpus.");
-                var results = Items.Values.Where(item => parents.Any(parent => item.Parent == parent.Id) &&
-                    (query.Contains($"name = '{item.Name}'") || query.Contains($"mimeType = '{item.MimeType}'")));
+                bool everything = !query.Contains("name = ") && !query.Contains("mimeType = ");
+                var results = Items.Values.Where(item => !item.Trashed && parents.Any(parent => item.Parent == parent.Id) &&
+                    (everything || query.Contains($"name = '{item.Name}'") || query.Contains($"mimeType = '{item.MimeType}'")));
                 return Json(new { files = results.Select(item => item.Fields) });
             }
             if (request.Method == HttpMethod.Get) return Items.TryGetValue(endpoint, out var remote)
@@ -780,10 +970,11 @@ internal static class OperatorDriveChecks
 
             if (request.Method == HttpMethod.Put && query == "?upload_id=fixture")
             {
-                Require(_upload is not null && request.Content!.Headers.ContentType?.MediaType == "application/pdf",
-                    "A resumable upload should send PDF bytes to the returned session URL.");
+                Require(_upload is not null && request.Content!.Headers.ContentType?.MediaType is not null,
+                    "A resumable upload should send the file bytes to the returned session URL.");
                 var upload = _upload!;
                 upload.Bytes = await request.Content!.ReadAsByteArrayAsync(token);
+                Changed(upload);
                 _upload = null;
                 return Json(upload.Fields);
             }
@@ -791,12 +982,31 @@ internal static class OperatorDriveChecks
             if (resumable)
                 Require(request.Headers.Contains("X-Upload-Content-Length") && request.Headers.Contains("X-Upload-Content-Type"),
                     "Drive upload session requests should include the PDF size and MIME type.");
+            if (request.Method == HttpMethod.Patch && !request.RequestUri.AbsolutePath.StartsWith("/upload/", StringComparison.Ordinal))
+            {
+                // Metadata only: rename, move between folders, or move to the trash.
+                var target = Items[endpoint];
+                var parameters = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
+                if (parameters["addParents"] is { } add)
+                {
+                    Require(parameters["removeParents"] == target.Parent, "A move should remove the item's current folder.");
+                    target.Parent = add;
+                }
+                using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(token));
+                if (body.RootElement.TryGetProperty("name", out var renamed)) target.Name = renamed.GetString()!;
+                if (body.RootElement.TryGetProperty("trashed", out var trashed)) target.Trashed = trashed.GetBoolean();
+                target.Revision++;
+                Changed(target);
+                return Json(target.Fields);
+            }
             if (request.Method == HttpMethod.Patch)
             {
                 Require(request.Headers.IfMatch.Any(), "Use the available Drive revision validator when updating a PDF.");
                 if (resumable) return StartUpload(Items[endpoint]);
                 var updated = Items[endpoint];
                 updated.Bytes = await request.Content!.ReadAsByteArrayAsync(token);
+                updated.Revision++;
+                Changed(updated);
                 if (LoseNextPdfReply)
                 {
                     LoseNextPdfReply = false;

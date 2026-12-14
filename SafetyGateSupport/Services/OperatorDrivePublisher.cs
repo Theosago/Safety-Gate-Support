@@ -14,7 +14,7 @@ internal sealed record OperatorPublishSummary(int Published, int Current, int Is
         : Published > 0 ? $"{Published} published or updated. {Current} already current." : "All selected units are up to date.";
 }
 
-internal sealed class OperatorDrivePublisher(
+internal sealed partial class OperatorDrivePublisher(
     OperatorDriveClient drive,
     Func<string, CancellationToken, Task<UnitGuidePhoto?>> loadPhoto)
 {
@@ -54,6 +54,8 @@ internal sealed class OperatorDrivePublisher(
                 if (!Directory.Exists(folder)) return;
                 foreach (string file in Directory.EnumerateFiles(folder, "*.json", option).Order(StringComparer.OrdinalIgnoreCase))
                 {
+                    // The publisher's own record changes on every pass; other PCs' edits show up in the other files.
+                    if (Path.GetFileName(file).Equals("publishing.json", StringComparison.OrdinalIgnoreCase)) continue;
                     var info = new FileInfo(file);
                     text.Append(file).Append(':').Append(info.Exists ? info.Length : -1).Append(':')
                         .Append(info.Exists ? info.LastWriteTimeUtc.Ticks : 0).Append('|');
@@ -66,9 +68,12 @@ internal sealed class OperatorDrivePublisher(
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    // Primary-constructor parameters are only visible in this file; the Files part reaches the client here.
+    private OperatorDriveClient Drive => drive;
+
     internal const string ElectricalName = "01 Electrical drawing.pdf";
-    internal const string GuideName = "02 Unit guide.pdf";
-    internal const string ReportName = "00 Report a print problem.pdf";
+    internal const string GuideName = "1 Unit guide.pdf";
+    internal const string ReportName = "2 Report a print problem.pdf";
 
     internal async Task PublishSparePartsAsync(DataService data, string sharedRoot, OperatorPublishingState state,
         Func<string, IReadOnlyCollection<string>, CancellationToken, Task<StockroomService.Snapshot>> reader,
@@ -144,8 +149,16 @@ internal sealed class OperatorDrivePublisher(
                 var unit = await drive.GetAsync(entry.Folder!.Id, requestToken);
                 if (!IsChildFolder(unit, asset))
                     throw new IOException("Restore the unit folder under its asset before updating spare parts.");
+                // In the simplified layout the list lives in the unit's Files folder.
+                var target = unit;
+                if (entry.Layout >= 2 && entry.FilesFolder is { Pending: false } filesBinding)
+                {
+                    target = await drive.GetAsync(filesBinding.Id, requestToken);
+                    if (!IsChildFolder(target, unit))
+                        throw new IOException("Restore the Files folder in the unit folder before updating spare parts.");
+                }
                 var pdf = OperatorPublishingPdf.SpareParts(item, report, OperatorDriveClient.FolderLink(unit));
-                await PublishPdfAsync(unit, OperatorSpareParts.FileName, pdf, entry.SpareParts,
+                await PublishPdfAsync(target, target == unit ? OperatorSpareParts.FileName : SparePartsName, pdf, entry.SpareParts,
                     record => { entry.SpareParts = record; state.Save(sharedRoot); }, requestToken);
                 entry.SparePartsFingerprint = fingerprint;
                 entry.SparePartsError = null;
@@ -176,10 +189,13 @@ internal sealed class OperatorDrivePublisher(
         bool force, IProgress<OperatorPublishProgress>? progress, CancellationToken token, bool automatic = false)
     {
         string? stamp = automatic ? LibraryStamp(sharedRoot) : null;
-        if (automatic && !force && stamp is not null && PassedCleanly(sharedRoot, stamp) &&
+        // One Drive request tells us whether anyone edited or added files in a unit's Files folder.
+        bool driveEdits = automatic && await CheckDriveChangesAsync(state, sharedRoot, token);
+        if (automatic && !force && !driveEdits && stamp is not null && PassedCleanly(sharedRoot, stamp) &&
             !state.Units.Values.Any(unit => unit.Error is not null || unit.Folder is { Pending: true }))
             return new(0, 0, 0);
         int skipped = 0;
+        _pulledFromDrive = false;
         var units = OperatorPublicationSources.ListUnits(data)
             .Where(u => state.PublishAll || state.Units.TryGetValue(u.Unit.Id, out var entry) && !entry.Paused)
             .ToArray();
@@ -210,6 +226,7 @@ internal sealed class OperatorDrivePublisher(
                 if (entry.GateId != item.Gate.Id)
                     throw new InvalidOperationException("This unit has a published folder under a different asset. Its existing QR link was preserved.");
                 OperatorPublicationSources? sources = null;
+                bool filesOnly = false;
                 byte[]? electrical = null;
                 IReadOnlyList<GuidePdfSource> guideSources = [];
                 Exception? sourceProblem = null;
@@ -224,14 +241,21 @@ internal sealed class OperatorDrivePublisher(
                         continue;
                     }
                     sources = OperatorPublicationSources.Read(data, item, resources, entry, token);
-                    if (!force && entry.Error is null && entry.Fingerprint == sources.Fingerprint &&
+                    if (!force && entry.Error is null && entry.Fingerprint == sources.Fingerprint && entry.Layout >= 2 &&
                         entry.ReportLink == PrintRequestLinks.ReportLink(reporting, item.Unit.Id, item.Label))
                     {
-                        current++;
-                        continue;
+                        if (!entry.FilesChanged)
+                        {
+                            current++;
+                            continue;
+                        }
+                        filesOnly = true;   // Only Drive-side file edits to look at; the guide is current.
                     }
-                    if (sources.Primary is not null) electrical = OperatorPublicationSources.ReadPdf(sources.Primary.Path);
-                    guideSources = ReadGuideSources(sources, electrical, item.Label, token);
+                    if (!filesOnly)
+                    {
+                        if (sources.Primary is not null) electrical = OperatorPublicationSources.ReadPdf(sources.Primary.Path);
+                        guideSources = ReadGuideSources(sources, electrical, item.Label, token);
+                    }
                 }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { sourceProblem = error; }
 
@@ -254,24 +278,31 @@ internal sealed class OperatorDrivePublisher(
                     }, driveToken);
 
                 string folderLink = OperatorDriveClient.FolderLink(folder);
-                if (electrical is not null)
-                {
-                    entry.PrimaryPdf = Path.GetRelativePath(sharedRoot, sources!.Primary!.Path).Replace(Path.DirectorySeparatorChar, '/');
-                    entry.DrawingPairId = sources.Primary.PairId;
-                    await PublishPdfAsync(folder, entry.ImportedPilot ? Path.GetFileName(sources.Primary.Path) : ElectricalName,
-                        electrical, entry.Electrical, record => { entry.Electrical = record; state.Save(sharedRoot); }, driveToken);
-                }
-
                 if (sourceProblem is not null) throw sourceProblem;
-                if (sources!.PrimaryReassigned && sources.Primary is null && entry.Electrical is not null)
+                var unitFolders = await FilesFolderAsync(folder, entry, sharedRoot, state, driveToken);
+                bool filesChanged = await SyncFilesAsync(data, item, sources!, entry, unitFolders, sharedRoot, state, driveToken);
+                if (filesOnly)
                 {
+                    entry.FilesChanged = false;
+                    state.Save(sharedRoot);
+                    if (filesChanged) published++; else current++;
+                    continue;
+                }
+                if (sources!.Primary is not null)
+                {
+                    entry.PrimaryPdf = Path.GetRelativePath(sharedRoot, sources.Primary.Path).Replace(Path.DirectorySeparatorChar, '/');
+                    entry.DrawingPairId = sources.Primary.PairId;
+                }
+                else if (sources.PrimaryReassigned && entry.Electrical is not null)
+                {
+                    // Keep the old electrical PDF's link working, but make it say no drawing is assigned now.
                     var notice = OperatorPublishingPdf.NoAssignedDrawing(item, folderLink);
-                    await PublishPdfAsync(folder, ElectricalName, notice, entry.Electrical,
+                    await PublishPdfAsync(unitFolders.Subfolders["Electrical drawing"], NoDrawingName, notice, entry.Electrical,
                         record => { entry.Electrical = record; state.Save(sharedRoot); }, driveToken);
                     entry.PrimaryPdf = null;
                     entry.DrawingPairId = null;
                 }
-                var notes = await drive.NotesAsync(folder, entry.NotesId, driveToken);
+                var notes = await drive.NotesAsync(unitFolders.Files, entry.NotesId, driveToken);
                 entry.NotesId = notes.Id;
                 entry.NotesLink = notes.WebViewLink ?? $"https://docs.google.com/document/d/{notes.Id}/edit";
                 state.Save(sharedRoot);
@@ -284,12 +315,15 @@ internal sealed class OperatorDrivePublisher(
                 }
                 entry.ReportLink = reportLink;
 
-                var photo = sources!.PhotoPath is null ? null : await loadPhoto(sources.PhotoPath, driveToken);
+                var photo = sources.PhotoPath is null ? null : await loadPhoto(sources.PhotoPath, driveToken);
                 var guide = OperatorPublishingPdf.Guide(item, photo, guideSources, folderLink,
-                    sources.Primary is null ? null : entry.Electrical?.Link, entry.NotesLink, reportLink);
+                    sources.Primary is null ? null : entry.Electrical?.Link, entry.NotesLink, reportLink,
+                    OperatorDriveClient.FolderLink(unitFolders.Files), entry.SpareParts?.Link);
                 await PublishPdfAsync(folder, GuideName, guide, entry.Guide,
                     record => { entry.Guide = record; state.Save(sharedRoot); }, driveToken);
 
+                entry.Layout = 2;
+                entry.FilesChanged = false;
                 entry.Fingerprint = sources.Fingerprint;
                 entry.Error = null;
                 state.Save(sharedRoot);
@@ -311,7 +345,8 @@ internal sealed class OperatorDrivePublisher(
             }
         }
         progress?.Report(new(units.Length, units.Length, ""));
-        if (stamp is not null && issues == 0 && skipped == 0) MarkClean(sharedRoot, stamp);
+        if (_pulledFromDrive) RequestFullPass();
+        else if (stamp is not null && issues == 0 && skipped == 0) MarkClean(sharedRoot, stamp);
         return new(published, current, issues);
     }
 
@@ -410,6 +445,8 @@ internal sealed class OperatorDrivePublisher(
         if (remote.Trashed || remote.MimeType != "application/pdf" || remote.DriveId != folder.DriveId ||
             remote.Parents?.Contains(folder.Id) != true || remote.Md5Checksum is null)
             throw new IOException($"Restore the original {name} in its unit folder to continue publishing.");
+
+        if (remote.Name is not null && remote.Name != name) remote = await drive.RenameAsync(remote.Id, name, token);
 
         if (remote.Md5Checksum != checksum)
         {

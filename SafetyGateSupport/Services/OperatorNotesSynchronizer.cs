@@ -8,6 +8,10 @@ internal sealed record SharedNotesCheckpoint(string? CommonText, string? DriveVe
 
 internal sealed class OperatorNotesSynchronizer(OperatorDriveClient drive, OperatorNotesClient docs)
 {
+    // The notes document moved into the unit's Files folder with the simplified layout.
+    private static string NotesFolder(OperatorUnitPublication entry) =>
+        entry.Layout >= 2 && entry.FilesFolder is { Pending: false } files ? files.Id : entry.Folder!.Id;
+
     internal async Task RunAsync(DataService data, string sharedRoot, OperatorPublishingState state, CancellationToken token)
     {
         var gates = data.LoadGates();
@@ -19,7 +23,7 @@ internal sealed class OperatorNotesSynchronizer(OperatorDriveClient drive, Opera
         try
         {
             var parent = await drive.GetAsync(root.Id, token);
-            var folders = targets.Select(unit => state.Units[unit.Id].Folder!.Id);
+            var folders = targets.Select(unit => NotesFolder(state.Units[unit.Id]));
             var versions = await drive.ListNotesAsync(parent, folders, token);
             foreach (var unit in targets)
             {
@@ -32,7 +36,7 @@ internal sealed class OperatorNotesSynchronizer(OperatorDriveClient drive, Opera
                 {
                     if (!versions.TryGetValue(entry.NotesId!, out var remote) || remote.Trashed ||
                         remote.MimeType != OperatorDriveClient.DocMime || remote.DriveId != parent.DriveId ||
-                        remote.Parents?.Contains(entry.Folder!.Id) != true)
+                        remote.Parents?.Contains(NotesFolder(entry)) != true)
                         throw new IOException("The linked Operator notes document is unavailable in this unit folder.");
                     if (string.IsNullOrWhiteSpace(unit.NotesFolder))
                     {

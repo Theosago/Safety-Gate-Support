@@ -14,7 +14,7 @@ internal sealed class OperatorDriveClient(HttpClient http, Func<CancellationToke
     internal const string DocMime = "application/vnd.google-apps.document";
     private const string Api = "https://www.googleapis.com/drive/v3/";
     private const string Upload = "https://www.googleapis.com/upload/drive/v3/";
-    private const string Fields = "id,parents,driveId,mimeType,trashed,md5Checksum,version,webViewLink,resourceKey";
+    private const string Fields = "id,name,parents,driveId,mimeType,trashed,md5Checksum,version,webViewLink,resourceKey,size";
     private const string FileQuery = "?supportsAllDrives=true&fields=" + Fields;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -23,7 +23,17 @@ internal sealed class OperatorDriveClient(HttpClient http, Func<CancellationToke
     {
         public string? ETag { get; init; }
         public string? ResourceKey { get; init; }
+        public string? Name { get; init; }
+        public string? Size { get; init; }
     }
+
+    internal sealed record Change(string FileId, bool Removed, string[]? Parents, string? Md5Checksum);
+    private sealed record ChangeFile(string[]? Parents, string? Md5Checksum);
+    private sealed record ChangeEntry(string? FileId, bool Removed, ChangeFile? File);
+    private sealed record ChangeList(ChangeEntry[]? Changes, string? NextPageToken, string? NewStartPageToken);
+    private sealed record StartToken(string StartPageToken);
+    /// <summary>Drive no longer accepts a saved change position; start over from the current one.</summary>
+    internal sealed class ChangeTokenExpiredException() : IOException("The saved Drive change position expired.");
 
     private sealed record FileList(Item[] Files, string? NextPageToken, bool IncompleteSearch);
     private sealed record GeneratedIds(string[] Ids);
@@ -66,6 +76,60 @@ internal sealed class OperatorDriveClient(HttpClient http, Func<CancellationToke
         return matches.Count == 0 ? null : await GetAsync(matches[0].Id, token);
     }
 
+    /// <summary>Every file and folder directly inside a folder (not in the trash).</summary>
+    internal Task<List<Item>> ListChildrenAsync(Item parent, CancellationToken token) =>
+        ListAsync(parent.DriveId, $"'{QueryLiteral(parent.Id)}' in parents and trashed = false", token);
+
+    /// <summary>Moves an item into another folder and optionally renames it. The file ID and its links stay the same.</summary>
+    internal Task<Item> MoveAsync(Item item, string parent, string? name, CancellationToken token)
+    {
+        string remove = string.Join(",", (item.Parents ?? []).Where(id => id != parent));
+        string url = Api + "files/" + Uri.EscapeDataString(item.Id) + FileQuery + "&addParents=" + Uri.EscapeDataString(parent) +
+            (remove.Length == 0 ? "" : "&removeParents=" + Uri.EscapeDataString(remove));
+        return ReadAsync<Item>(HttpMethod.Patch, url, JsonContent.Create(name is null ? new Dictionary<string, object>() : new() { ["name"] = name }), token);
+    }
+
+    internal Task<Item> RenameAsync(string id, string name, CancellationToken token) =>
+        ReadAsync<Item>(HttpMethod.Patch, Api + "files/" + Uri.EscapeDataString(id) + FileQuery, JsonContent.Create(new { name }), token);
+
+    internal Task<Item> TrashAsync(string id, CancellationToken token) =>
+        ReadAsync<Item>(HttpMethod.Patch, Api + "files/" + Uri.EscapeDataString(id) + FileQuery, JsonContent.Create(new { trashed = true }), token);
+
+    /// <summary>Downloads a stored (non-Google) file's bytes.</summary>
+    internal async Task<byte[]> DownloadAsync(string id, long maxBytes, CancellationToken token)
+    {
+        using var response = await SendAsync(HttpMethod.Get, Api + "files/" + Uri.EscapeDataString(id) + "?alt=media&supportsAllDrives=true", null, token);
+        if (response.Content.Headers.ContentLength > maxBytes) throw new IOException("The Drive file is too large to sync.");
+        var bytes = await response.Content.ReadAsByteArrayAsync(token);
+        if (bytes.LongLength > maxBytes) throw new IOException("The Drive file is too large to sync.");
+        return bytes;
+    }
+
+    internal async Task<string> StartPageTokenAsync(string? driveId, CancellationToken token) =>
+        (await ReadAsync<StartToken>(HttpMethod.Get, Api + "changes/startPageToken?supportsAllDrives=true" +
+            (driveId is null ? "" : "&driveId=" + Uri.EscapeDataString(driveId)), null, token)).StartPageToken;
+
+    /// <summary>Files changed in Drive since the saved position, and the position to save next.</summary>
+    internal async Task<(List<Change> Changes, string Next)> ChangesAsync(string pageToken, string? driveId, CancellationToken token)
+    {
+        var changes = new List<Change>();
+        string? page = pageToken;
+        while (true)
+        {
+            string url = Api + "changes?pageToken=" + Uri.EscapeDataString(page) + "&pageSize=1000&spaces=drive&supportsAllDrives=true" +
+                "&includeItemsFromAllDrives=true&fields=nextPageToken,newStartPageToken,changes(fileId,removed,file(parents,md5Checksum))" +
+                (driveId is null ? "" : "&driveId=" + Uri.EscapeDataString(driveId));
+            ChangeList list;
+            try { list = await ReadAsync<ChangeList>(HttpMethod.Get, url, null, token); }
+            catch (HttpRequestException error) when (error.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone or HttpStatusCode.BadRequest)
+            { throw new ChangeTokenExpiredException(); }
+            foreach (var change in list.Changes ?? [])
+                if (change.FileId is not null) changes.Add(new(change.FileId, change.Removed, change.File?.Parents, change.File?.Md5Checksum));
+            if (list.NewStartPageToken is not null) return (changes, list.NewStartPageToken);
+            page = list.NextPageToken ?? throw new IOException("Drive did not return the next change position.");
+        }
+    }
+
     internal async Task<IReadOnlyDictionary<string, Item>> ListNotesAsync(Item root, IEnumerable<string> folders,
         CancellationToken token)
     {
@@ -103,38 +167,53 @@ internal sealed class OperatorDriveClient(HttpClient http, Func<CancellationToke
     internal async Task<string> GenerateIdAsync(CancellationToken token) =>
         (await ReadAsync<GeneratedIds>(HttpMethod.Get, Api + "files/generateIds?count=1&space=drive", null, token)).Ids.Single();
 
-    internal async Task<Item> CreatePdfAsync(string id, string parent, string name, byte[] bytes, CancellationToken token)
+    internal Task<Item> CreatePdfAsync(string id, string parent, string name, byte[] bytes, CancellationToken token) =>
+        CreateFileAsync(id, parent, name, bytes, PdfMime, token);
+
+    internal Task<Item> UpdatePdfAsync(string id, byte[] bytes, string? etag, CancellationToken token) =>
+        UpdateFileAsync(id, bytes, etag, PdfMime, token);
+
+    internal const string PdfMime = "application/pdf";
+    internal static string MimeFor(string name) => Path.GetExtension(name).ToLowerInvariant() switch
     {
-        using var metadata = JsonContent.Create(new { id, name, mimeType = "application/pdf", parents = new[] { parent } });
+        ".pdf" => PdfMime,
+        ".zip" => "application/zip",
+        ".txt" or ".csv" => "text/plain",
+        _ => "application/octet-stream"
+    };
+
+    internal async Task<Item> CreateFileAsync(string id, string parent, string name, byte[] bytes, string mime, CancellationToken token)
+    {
+        using var metadata = JsonContent.Create(new { id, name, mimeType = mime, parents = new[] { parent } });
         if (bytes.Length > MultipartLimit)
-            return await ResumablePdfAsync(HttpMethod.Post, Upload + "files", metadata, bytes, token);
+            return await ResumableAsync(HttpMethod.Post, Upload + "files", metadata, bytes, mime, token);
         using var body = new MultipartContent("related");
         body.Add(metadata);
-        body.Add(PdfContent(bytes));
+        body.Add(FileContent(bytes, mime));
         return await ReadAsync<Item>(HttpMethod.Post, Upload + "files" + FileQuery + "&uploadType=multipart", body, token);
     }
 
-    internal Task<Item> UpdatePdfAsync(string id, byte[] bytes, string? etag, CancellationToken token)
+    internal Task<Item> UpdateFileAsync(string id, byte[] bytes, string? etag, string mime, CancellationToken token)
     {
         string url = Upload + "files/" + Uri.EscapeDataString(id);
         return bytes.Length > MultipartLimit
-            ? ResumablePdfAsync(HttpMethod.Patch, url, JsonContent.Create(new { }), bytes, token, etag)
-            : ReadAsync<Item>(HttpMethod.Patch, url + FileQuery + "&uploadType=media", PdfContent(bytes), token, etag);
+            ? ResumableAsync(HttpMethod.Patch, url, JsonContent.Create(new { }), bytes, mime, token, etag)
+            : ReadAsync<Item>(HttpMethod.Patch, url + FileQuery + "&uploadType=media", FileContent(bytes, mime), token, etag);
     }
 
-    private async Task<Item> ResumablePdfAsync(HttpMethod method, string url, HttpContent metadata, byte[] bytes,
+    private async Task<Item> ResumableAsync(HttpMethod method, string url, HttpContent metadata, byte[] bytes, string mime,
         CancellationToken token, string? etag = null)
     {
         using var response = await SendAsync(method, url + FileQuery + "&uploadType=resumable", metadata, token, etag,
             request =>
             {
-                request.Headers.TryAddWithoutValidation("X-Upload-Content-Type", "application/pdf");
+                request.Headers.TryAddWithoutValidation("X-Upload-Content-Type", mime);
                 request.Headers.TryAddWithoutValidation("X-Upload-Content-Length", bytes.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
             });
         if (response.Headers.Location is not { IsAbsoluteUri: true } session ||
             session.Scheme != Uri.UriSchemeHttps || session.Host != "www.googleapis.com")
             throw new IOException("Drive did not provide a usable upload session.");
-        return await ReadAsync<Item>(HttpMethod.Put, session.AbsoluteUri, PdfContent(bytes), token);
+        return await ReadAsync<Item>(HttpMethod.Put, session.AbsoluteUri, FileContent(bytes, mime), token);
     }
 
     internal async Task<Item> NotesAsync(Item unit, string? id, CancellationToken token)
@@ -179,8 +258,8 @@ internal sealed class OperatorDriveClient(HttpClient http, Func<CancellationToke
         throw new HttpRequestException($"Google Drive returned HTTP {(int)status} for {method}. Check the linked item and folder access for the signed-in account.", null, status);
     }
 
-    private static ByteArrayContent PdfContent(byte[] bytes) =>
-        new(bytes) { Headers = { ContentType = new MediaTypeHeaderValue("application/pdf") } };
+    private static ByteArrayContent FileContent(byte[] bytes, string mime) =>
+        new(bytes) { Headers = { ContentType = new MediaTypeHeaderValue(mime) } };
 
     private static string QueryLiteral(string value) => value.Replace("\\", "\\\\").Replace("'", "\\'");
 }

@@ -9,6 +9,12 @@ internal sealed record DriveFolder(string Id, string? Link = null, bool Pending 
 internal sealed record DrivePdf(string Id, string? Checksum = null, string? PendingChecksum = null, string? Link = null);
 internal sealed record SharedGuidePdf(string FileName, string Hash, string[] UnitIds);
 internal sealed record AssignedGuidePdf(string Path, IReadOnlyList<string> UnitIds);
+/// <summary>
+/// A library file kept in a unit's Drive "Files" folder. Checksum is the MD5 both sides last agreed on:
+/// when only the library differs from it the Drive copy is updated, when only Drive differs the edit is
+/// brought back into the library.
+/// </summary>
+internal sealed record DriveSyncedFile(string Id, string Folder, string? Checksum, string? PendingChecksum = null, string? Link = null);
 
 internal sealed class OperatorUnitPublication
 {
@@ -31,6 +37,17 @@ internal sealed class OperatorUnitPublication
     public string? Fingerprint { get; set; }
     public string? Error { get; set; }
     public bool ImportedPilot { get; set; }
+    /// <summary>2 = the simplified folder: Unit guide, Report a print problem, and one Files folder.</summary>
+    public int Layout { get; set; }
+    public DriveFolder? FilesFolder { get; set; }
+    /// <summary>Subfolders of Files by name (Electrical drawing, Signal column, PLC, Scanner).</summary>
+    public Dictionary<string, DriveFolder> FileFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Synced library files by their path relative to the shared library.</summary>
+    public Dictionary<string, DriveSyncedFile> Files { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Drive reported a change in this unit's files; check them on the next pass.</summary>
+    public bool FilesChanged { get; set; }
+    /// <summary>Files added on Drive that could not be brought into the library, by file ID and the MD5 that was tried.</summary>
+    public Dictionary<string, string> SkippedDriveFiles { get; set; } = new(StringComparer.Ordinal);
     public bool Paused { get; set; }
     public string? OriginalAssetName { get; set; }
     public string? OriginalUnitName { get; set; }
@@ -124,6 +141,9 @@ internal sealed class OperatorPublishingState
     public string? StockroomPlantId { get; set; }
     public Dictionary<string, OperatorStockroomScan> StockroomScans { get; set; } = [];
     public string? SparePartsCatalogError { get; set; }
+    /// <summary>Position in Google Drive's change list, so edits made on Drive are noticed with one request.</summary>
+    public string? ChangesToken { get; set; }
+    public string? ChangesDriveId { get; set; }
 
     internal static OperatorPublishingState Load(string root) =>
         Read<OperatorPublishingState>(StatePath(root)) ?? new();

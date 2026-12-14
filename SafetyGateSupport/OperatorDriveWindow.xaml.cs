@@ -101,7 +101,7 @@ public partial class OperatorDriveWindow : Window
         SyncNotesBox.IsChecked = _state.SyncSharedNotes;
         SyncNotesBox.IsEnabled = !_busy && ready > 0 && (connected || _state.SyncSharedNotes);
         NotesStatusLabel.Text = _state.SyncSharedNotes
-            ? _state.NotesError ?? "Open Operator notes from a unit's QR folder. Changes sync with the app while a publisher is running."
+            ? _state.NotesError ?? "Open Operator notes from the Files folder in a unit's QR folder. Changes sync with the app while a publisher is running."
             : ready > 0 ? "Copies existing shared notes to the QR folders under their current Drive sharing settings."
                 : "Publish a unit to make its notes available for sync.";
         EnableDocsButton.Visibility = _state.SyncSharedNotes && _state.NotesError?.StartsWith("Enable the Google Docs API", StringComparison.Ordinal) == true
