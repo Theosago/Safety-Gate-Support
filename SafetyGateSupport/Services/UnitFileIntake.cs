@@ -75,7 +75,7 @@ public static class UnitFileIntake
             {
                 _ when ImageTypes.Contains(extension) => photoTaken ? IntakeKind.Unknown : IntakeKind.Photo,
                 _ when WordTypes.Contains(extension) => IntakeKind.Manual,
-                ".pdf" when NameHas(path, ScannerHints) => IntakeKind.Scanner,
+                // A PDF is nearly always a manual, even "Hokuyo UAM manual.pdf"; the row can be switched.
                 ".pdf" => IntakeKind.Manual,
                 _ when NameHas(path, ScannerHints) => IntakeKind.Scanner,
                 _ when PlcTypes.Contains(extension) || NameHas(path, PlcHints) => IntakeKind.Plc,

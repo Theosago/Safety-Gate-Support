@@ -205,7 +205,7 @@ internal static class OperatorDriveChecks
         string pdf = Put("Unit 2 wiring.pdf", DrawingPdfFixture.TextPage(90)), dwg = Put("Unit 2 wiring.dwg", [7, 7, 7, 7]);
         string signal = Put("Column.signal", SignalFixture()), sheet = Put("Column.pdf", DrawingPdfFixture.TextPage(0));
         string plc = Put("Gate PLC backup.zip", [1, 2, 3]), scanner = Put("Unit 2 scanner config.dat", [4, 5]);
-        string manual = Put("Actuator manual.pdf", DrawingPdfFixture.TextPage(180)), lone = Put("Loose sheet.dwg", [1]), odd = Put("notes.bin", [2]);
+        string manual = Put("Hokuyo UAM manual.pdf", DrawingPdfFixture.TextPage(180)), lone = Put("Loose sheet.dwg", [1]), odd = Put("notes.bin", [2]);
 
         var items = UnitFileIntake.Classify([pdf, dwg, signal, sheet, plc, scanner, manual, lone, odd]);
         IntakeItem Row(string file) => items.Single(i => i.Files.Contains(Path.GetFullPath(file), StringComparer.OrdinalIgnoreCase));

@@ -62,8 +62,8 @@ page. A panel lists every file with what it was recognised as:
 | `name.pdf` + `name.dwg` | Electrical drawing (both are needed) |
 | `name.signal` + `name.pdf` | Signal column configuration (both are needed) |
 | A file with "PLC", "DirectSOFT" or "backup" in the name, or a PLC project file | PLC backup (covers the whole asset) |
-| A file with "scanner", "UAM" or "Hokuyo" in the name | Scanner configuration |
-| Other PDFs and Word documents | Manual, added to the unit's manuals straight away |
+| A non-PDF file with "scanner", "UAM" or "Hokuyo" in the name | Scanner configuration |
+| PDFs (on their own) and Word documents | Manual, added to the unit's manuals straight away |
 | An image | Identification photo for this unit |
 
 - Change any row's type in its dropdown (a PDF can also be an **Extra print in the phone guide**).

@@ -40,7 +40,7 @@ internal sealed class AddFilesPanel : DockPanel
         Drop += (_, e) => { if (!_saving) Add(Dropped(e)); e.Handled = true; };
 
         // ----- Drop zone -----
-        var zone = new Grid { Height = 92, Margin = new Thickness(0, 0, 0, 14) };
+        var zone = new Grid { Height = 72, Margin = new Thickness(0, 0, 0, 12) };
         zone.Children.Add(new System.Windows.Shapes.Rectangle
         {
             RadiusX = 10, RadiusY = 10, StrokeThickness = 1.5, StrokeDashArray = [5, 4],
@@ -90,7 +90,9 @@ internal sealed class AddFilesPanel : DockPanel
         footer.Children.Add(buttons);
         SetDock(footer, Dock.Bottom); Children.Add(footer);
 
-        Children.Add(new ScrollViewer { Content = _rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MinHeight = 120 });
+        _rows.Margin = new Thickness(0, 0, 12, 0);   // room for the scrollbar
+        Children.Add(new ScrollViewer { Content = _rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, MinHeight = 120 });
         Render();
     }
 
@@ -190,10 +192,11 @@ internal sealed class AddFilesPanel : DockPanel
         string? problem = UnitFileIntake.Problem(item, _item.Gate, _items);
         _rowMessages.TryGetValue(item, out var message);
         var grid = new Grid { Margin = new Thickness(0, 0, 0, 8) };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 180 });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(230) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
+        // Columns share the panel's width, so nothing is cut off on a smaller window.
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(32) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.3, GridUnitType.Star), MinWidth = 120 });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 150, MaxWidth = 240 });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 150, MaxWidth = 280 });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(40) });
 
         var icon = Ui.Icon(Glyph(item.Kind), 18, Ui.Res(item.Kind == IntakeKind.Unknown ? "InkSubtle" : "AccentBrush"));
