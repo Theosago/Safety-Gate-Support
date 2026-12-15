@@ -73,7 +73,9 @@ public partial class ShellWindow : Window, IShell
     /// <summary>Completes when background checks started by the last reload have finished.</summary>
     internal Task BackgroundWork => _backgroundWork;
 
-    public WorkScope BeginWork(string text)
+    WorkScope IShell.BeginWork(string text) => BeginWork(text);
+
+    internal WorkScope BeginWork(string text)
     {
         var scope = new WorkScope(text, changed => OnUi(ShowWork), ended => OnUi(() =>
         {
