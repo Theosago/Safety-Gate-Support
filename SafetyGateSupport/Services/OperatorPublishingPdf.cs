@@ -26,7 +26,7 @@ internal static class OperatorPublishingPdf
         Accent = (0, 102, 108), Pale = (237, 244, 246), Line = (192, 209, 216), White = (255, 255, 255);
 
     internal static byte[] Guide(OperatorPublicationUnit item, UnitGuidePhoto? photo, IReadOnlyList<GuidePdfSource> sources,
-        string folderLink, string? drawingLink, string? notesLink, string? reportLink = null, string? filesLink = null, string? sparePartsLink = null)
+        string folderLink, string? drawingLink, string? notesLink, string? reportLink = null, string? filesLink = null, string? sparePartsLink = null, string? allUnitsLink = null)
     {
         using var document = new PdfDocumentBuilder(1.7);
         document.DocumentInformation.Title = item.Label + " - Unit guide";
@@ -98,7 +98,10 @@ internal static class OperatorPublishingPdf
         double second = 36;
         if (filesLink is not null) second += WebLink(cover, "All files: drawing + DWG, signal column, PLC, scanner", filesLink, second, 124, bold) + 22;
         if (sparePartsLink is not null) WebLink(cover, "Spare parts", sparePartsLink, second, 124, bold);
-        if (reportLink is not null) WebLink(cover, "Print doesn't match? Report it", reportLink, 36, 80, bold);
+        double third = 36;
+        if (reportLink is not null) third += WebLink(cover, "Print doesn't match? Report it", reportLink, 36, 80, bold) + 22;
+        // Flashing a PLC, scanner or signal column happens on a laptop: email the links to yourself.
+        if (filesLink is not null) WebLink(cover, "Send these files to my laptop", LaptopMailLink(item.Label, filesLink, allUnitsLink), third, 80, bold);
         Footer(cover, folderLink, normal, "Unit overview");
 
         for (int i = 0; i < contentsPages; i++)
@@ -306,11 +309,24 @@ internal static class OperatorPublishingPdf
         Text(page, section, 475, 45, 10, font, Muted, 100);
     }
 
+    /// <summary>
+    /// A mailto link that opens the phone's email app with the unit's Files link (and the top folder)
+    /// filled in. No recipient is set, so people send it to their own work address.
+    /// </summary>
+    internal static string LaptopMailLink(string unitLabel, string filesLink, string? allUnitsLink)
+    {
+        string subject = $"Safety gate files: {unitLabel}";
+        string body = $"Files for {unitLabel} (electrical drawing + DWG, signal column, PLC backup, scanner configuration):\r\n{filesLink}\r\n" +
+            (allUnitsLink is null ? "" : $"\r\nAll safety gate folders (bookmark this):\r\n{allUnitsLink}\r\n") +
+            "\r\nOpen this email on your laptop and download the file you need. No sign-in is needed to view.";
+        return "mailto:?subject=" + Uri.EscapeDataString(subject) + "&body=" + Uri.EscapeDataString(body);
+    }
+
     private static double WebLink(PdfPageBuilder page, string label, string link, double x, double y,
         PdfDocumentBuilder.AddedFont font)
     {
         double width = Text(page, label, x, y, 11, font, Accent, 350);
-        if (MobileSupportExporter.ValidLink(link))
+        if (MobileSupportExporter.ValidLink(link) || link.StartsWith("mailto:?", StringComparison.Ordinal))
             Link(page, new UriAction(link), new PdfRectangle(x, y - 4, x + width, y + 13));
         return width;
     }

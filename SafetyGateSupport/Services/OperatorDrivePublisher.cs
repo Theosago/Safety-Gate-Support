@@ -318,7 +318,8 @@ internal sealed partial class OperatorDrivePublisher(
                 var photo = sources.PhotoPath is null ? null : await loadPhoto(sources.PhotoPath, driveToken);
                 var guide = OperatorPublishingPdf.Guide(item, photo, guideSources, folderLink,
                     sources.Primary is null ? null : entry.Electrical?.Link, entry.NotesLink, reportLink,
-                    OperatorDriveClient.FolderLink(unitFolders.Files), entry.SpareParts?.Link);
+                    OperatorDriveClient.FolderLink(unitFolders.Files), entry.SpareParts?.Link,
+                    OperatorDriveClient.FolderLink(root));
                 await PublishPdfAsync(folder, GuideName, guide, entry.Guide,
                     record => { entry.Guide = record; state.Save(sharedRoot); }, driveToken);
 

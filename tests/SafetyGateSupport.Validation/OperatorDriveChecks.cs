@@ -166,6 +166,16 @@ internal static class OperatorDriveChecks
                 Names(unit, "Signal column").SequenceEqual(["Column.pdf", "Column.signal"]), "PLC, scanner and signal column files should be in their folders.");
             Require(f.Drive.Items[f.Entry(0).Files.Values.Single(x => x.Folder == "PLC").Id].Bytes!.SequenceEqual(File.ReadAllBytes(f.Plc)),
                 "The PLC backup should keep its exact bytes.");
+
+            // The guide's "Send these files to my laptop" link fills in an email with the Files and top folder links.
+            string mail = OperatorPublishingPdf.LaptopMailLink("Asset 1066 / Unit 2", "https://drive.google.com/drive/folders/files-id", "https://drive.google.com/drive/folders/root-id");
+            string decoded = Uri.UnescapeDataString(mail);
+            Require(mail.StartsWith("mailto:?subject=", StringComparison.Ordinal) && !mail.Contains(' ') &&
+                decoded.Contains("Asset 1066 / Unit 2") && decoded.Contains("folders/files-id") && decoded.Contains("folders/root-id"),
+                "The laptop email link should carry the unit name, its Files folder and the top folder.");
+            string guideText = System.Text.Encoding.Latin1.GetString(f.Drive.Items[unit.Guide!.Id].Bytes!);
+            Require(guideText.Contains("mailto:?subject=") && guideText.Contains(unit.FilesFolder!.Id),
+                "The published guide should contain the laptop email link with this unit's Files folder.");
             var other = f.Entry(1);
             Require(Names(other, "PLC").SequenceEqual(["Gate PLC backup.zip"]) && Names(other, "Electrical drawing").Length == 0 &&
                 Names(other, "Scanner").Length == 0, "The asset's PLC backup covers every unit; unit-specific files stay with their unit.");

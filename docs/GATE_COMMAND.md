@@ -66,6 +66,11 @@ Scanning a unit's QR label opens a short folder:
   - **Scanner** — the safety scanner configuration
   - **Spare parts.pdf** and **Operator notes** (the phone notes document)
 
+**From phone to laptop:** the unit guide has a **Send these files to my laptop** link next to the report
+link. Tapping it opens the phone's email app with the unit's name, a link to its **Files** folder and a
+link to the top folder already filled in. Send it to your own work email, open it on the laptop and
+download the PLC backup, scanner configuration or `.signal` file. Nothing to install and no sign-in.
+
 Only the current revision of each file is on Drive; older revisions stay in the Archive on Q:. Anyone
 with the QR link can open and download these files, the same as the guide.
 

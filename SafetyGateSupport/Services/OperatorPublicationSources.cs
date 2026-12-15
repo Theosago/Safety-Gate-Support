@@ -118,7 +118,7 @@ internal sealed record OperatorPublicationSources(OperatorGuideSection? Primary,
         var files = ReadFiles(data, item, resources, token);
         var fingerprint = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            LayoutVersion = 4,
+            LayoutVersion = 5,
             Files = files.Select(f => new { f.Folder, Source = Stamp(f.Path) }),
             item.Label,
             item.Gate.Category,
