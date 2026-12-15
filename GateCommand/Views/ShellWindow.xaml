@@ -128,6 +128,9 @@
         </Grid>
       </Border>
 
+      <!-- Progress for slow work: a thin bar under the toolbar -->
+      <ProgressBar x:Name="WorkBar" Grid.Row="0" VerticalAlignment="Bottom" Height="3" Minimum="0" Maximum="1" BorderThickness="0"
+                   Background="Transparent" Foreground="{DynamicResource AccentBrush}" Visibility="Collapsed" IsHitTestVisible="False"/>
       <!-- Banner: offline, errors, coworker changes -->
       <Border x:Name="Banner" Grid.Row="1" Visibility="Collapsed" Padding="20,10" BorderThickness="0,0,0,1">
         <Grid>
@@ -144,6 +147,16 @@
 
       <ContentControl x:Name="Host" Grid.Row="2" Focusable="False"/>
 
+      <!-- What the progress bar is doing -->
+      <Border x:Name="WorkPill" Grid.Row="2" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="24,0,0,24"
+              Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="9" Padding="12,8" MaxWidth="520" IsHitTestVisible="False">
+        <Border.Effect><DropShadowEffect BlurRadius="14" ShadowDepth="2" Opacity="0.18"/></Border.Effect>
+        <StackPanel>
+          <TextBlock x:Name="WorkText" Foreground="{DynamicResource Ink}" FontSize="12.5" TextTrimming="CharacterEllipsis"/>
+          <ProgressBar x:Name="WorkPillBar" Height="4" Minimum="0" Maximum="1" Margin="0,6,0,0" BorderThickness="0"
+                       Background="{DynamicResource GcTrack}" Foreground="{DynamicResource AccentBrush}"/>
+        </StackPanel>
+      </Border>
       <!-- Toast -->
       <Border x:Name="Toast" Grid.Row="2" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24"
               Background="{DynamicResource TooltipBackground}" CornerRadius="9" Padding="14,10" MaxWidth="460">

@@ -110,6 +110,23 @@ internal static class SnapshotRunner
             await Capture(shell, "06-unit-equipment", () => unitView.SelectTab("equipment"));
             await Capture(shell, "07-unit-history", () => unitView.SelectTab("history"), settle: 1500);
             unitView.SelectTab("drawing");
+
+            // Add Files: a drawing revision, a PLC backup, a manual, a file it can't place and a DWG without its PDF.
+            string incoming = Path.Combine(Path.GetTempPath(), "GateCommand snapshot files", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(incoming);
+            string Put(string name) { string path = Path.Combine(incoming, name); File.WriteAllBytes(path, [1, 2, 3]); return path; }
+            var drawingName = Path.GetFileNameWithoutExtension(unitView.Viewer.Current?.Path ?? "Unit wiring.pdf");
+            var addFiles = new[] { Put(drawingName + ".pdf"), Put(drawingName + ".dwg"), Put("Gate PLC backup.zip"), Put("Hokuyo UAM manual.pdf"), Put("readings.bin"), Put("Spare sheet.dwg") };
+            await Capture(shell, "21-add-files", () => unitView.OpenAddFiles(addFiles), settle: 3000);
+            unitView.CloseAddFiles();
+
+            var work = shell.BeginWork("Updating Google Drive…");
+            work.Report("Updating Google Drive · 3 of 12 · Asset 1225 / Unit 10", 0.25);
+            await Capture(shell, "22-progress", () => { }, settle: 700);
+            Check(shell.WorkBar.Visibility == Visibility.Visible && shell.WorkText.Text.Contains("3 of 12"), "The progress bar shows while slow work runs.");
+            work.Dispose();
+            await Idle();
+            Check(shell.WorkBar.Visibility == Visibility.Collapsed, "The progress bar hides when the work is done.");
         }
         else Check(false, "The unit page opened.");
         await Capture(shell, "08-palette", () => shell.OpenPalette("1225"));

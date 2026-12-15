@@ -175,6 +175,7 @@ public partial class OperatorDriveWindow : Window
             {
                 if (_closed.IsCancellationRequested || !_busy || p.Unit.Length == 0) return;
                 PublishProgress.Visibility = Visibility.Visible;
+                PublishProgress.IsIndeterminate = false;
                 PublishProgress.Maximum = Math.Max(1, p.Total);
                 PublishProgress.Value = p.Completed;
                 StatusLabel.Text = $"Checking {p.Completed + 1} of {p.Total} · {p.Unit}";
@@ -266,6 +267,9 @@ public partial class OperatorDriveWindow : Window
         _message = working;
         ConnectButton.IsEnabled = false;
         Render();
+        // Every action shows a moving bar until it reports real progress (or finishes).
+        PublishProgress.IsIndeterminate = true;
+        PublishProgress.Visibility = Visibility.Visible;
         try { _message = await action(); }
         catch (OperationCanceledException) { _message = "The operation ended before it was completed."; }
         catch (Google.Apis.Auth.OAuth2.Responses.TokenResponseException)
@@ -280,6 +284,7 @@ public partial class OperatorDriveWindow : Window
             {
                 ConnectButton.IsEnabled = true;
                 PublishProgress.Visibility = Visibility.Collapsed;
+                PublishProgress.IsIndeterminate = false;
                 await RefreshAsync(loadUnits: true);
             }
         }

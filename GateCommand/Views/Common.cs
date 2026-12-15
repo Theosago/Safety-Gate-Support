@@ -26,6 +26,37 @@ internal interface IShell
     IReadOnlyList<PrintRequest> OpenPrintRequests(string unitId);
     Task RefreshPrintRequestsAsync();
     void ReportPrint(UnitItem unit);
+    /// <summary>Shows the progress bar and status while slow work runs. Dispose the scope when done.</summary>
+    WorkScope BeginWork(string text);
+}
+
+/// <summary>
+/// One piece of slow work shown in the shell's progress bar. Report updates the text and, when known,
+/// how far along it is (0–1); without a fraction the bar just moves. Safe to call from any thread.
+/// </summary>
+internal sealed class WorkScope : IDisposable
+{
+    private readonly Action<WorkScope> _changed, _ended;
+    private int _disposed;
+    internal string Text { get; private set; }
+    internal double? Fraction { get; private set; }
+
+    internal WorkScope(string text, Action<WorkScope> changed, Action<WorkScope> ended)
+    {
+        Text = text; _changed = changed; _ended = ended;
+    }
+
+    public void Report(string text, double? fraction = null)
+    {
+        if (_disposed != 0) return;
+        Text = text; Fraction = fraction is null ? null : Math.Clamp(fraction.Value, 0, 1);
+        _changed(this);
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 0) _ended(this);
+    }
 }
 
 internal interface IPage

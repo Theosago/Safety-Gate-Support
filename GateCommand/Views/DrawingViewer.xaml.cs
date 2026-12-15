@@ -55,14 +55,14 @@ public partial class DrawingViewer : UserControl
             if (unit.Gate.NoPrint)
             {
                 ShowMessage("", "This asset has no print", "It is marked as equipment without an electrical drawing, so it is not listed as missing one. If a print is made later, upload it here.",
-                    editable ? "Upload Drawing…" : null, () => UploadRequested?.Invoke());
+                    editable ? "Add Files…" : null, () => UploadRequested?.Invoke());
                 ShowSecondary(editable ? "It Needs a Print" : null, () => NoPrintRequested?.Invoke(false));
                 PairText.Text = "No print for this asset.";
             }
             else
             {
-                ShowMessage("", "No electrical drawing yet", "Generate the PDF from CAD, then upload the PDF and its DWG together. You choose which units the print covers.",
-                    editable ? "Upload Drawing…" : null, () => UploadRequested?.Invoke());
+                ShowMessage("", "No electrical drawing yet", "Generate the PDF from CAD, then add the PDF and its DWG together with Add Files, or drop them on this page.",
+                    editable ? "Add Files…" : null, () => UploadRequested?.Invoke());
                 ShowSecondary(editable ? "This Asset Has No Print" : null, () => NoPrintRequested?.Invoke(true));
                 PairText.Text = "No drawing assigned to this unit.";
             }

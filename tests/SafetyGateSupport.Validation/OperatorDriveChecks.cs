@@ -34,6 +34,7 @@ internal static class OperatorDriveChecks
         ("The QR folder holds one guide and a Files folder with the drawing + DWG, signal column, PLC and scanner files", () => SimplifiedFolderAsync().GetAwaiter().GetResult()),
         ("Files edited or added on Drive come back into the library; old revisions are archived", () => TwoWayFilesAsync().GetAwaiter().GetResult()),
         ("Upgrading a QR folder from the old layout keeps every Drive ID and leaves only the guide and Files", () => UpgradeOldLayoutAsync().GetAwaiter().GetResult()),
+        ("Add Files recognises pairs, PLC, scanner and manual files, replaces same-name revisions and saves the rest when a row has a problem", AddFilesIntake),
         ("Larger electrical PDFs open a resumable upload and preserve their file ID on update", () => ResumablePdfAsync().GetAwaiter().GetResult())
     ];
 
@@ -191,6 +192,62 @@ internal static class OperatorDriveChecks
                 "A library revision should update the Drive copy in place.");
         }
         finally { OperatorDrivePublisher.YieldBetweenUnits = yieldBefore; }
+    }
+
+    private static void AddFilesIntake()
+    {
+        using var library = new Fixture();
+        var unit = library.Units[0];
+        var existing = library.AddPair(unit, "Unit 2 wiring", 0, unitIds: [unit.Id]);
+        string folder = Path.Combine(library.DirectoryPath, "incoming");
+        Directory.CreateDirectory(folder);
+        string Put(string name, byte[] bytes) { string path = Path.Combine(folder, name); File.WriteAllBytes(path, bytes); return path; }
+        string pdf = Put("Unit 2 wiring.pdf", DrawingPdfFixture.TextPage(90)), dwg = Put("Unit 2 wiring.dwg", [7, 7, 7, 7]);
+        string signal = Put("Column.signal", SignalFixture()), sheet = Put("Column.pdf", DrawingPdfFixture.TextPage(0));
+        string plc = Put("Gate PLC backup.zip", [1, 2, 3]), scanner = Put("Unit 2 scanner config.dat", [4, 5]);
+        string manual = Put("Actuator manual.pdf", DrawingPdfFixture.TextPage(180)), lone = Put("Loose sheet.dwg", [1]), odd = Put("notes.bin", [2]);
+
+        var items = UnitFileIntake.Classify([pdf, dwg, signal, sheet, plc, scanner, manual, lone, odd]);
+        IntakeItem Row(string file) => items.Single(i => i.Files.Contains(Path.GetFullPath(file), StringComparer.OrdinalIgnoreCase));
+        Require(Row(dwg).Kind == IntakeKind.Drawing && Row(dwg).Files.Count == 2 && Row(signal).Kind == IntakeKind.SignalColumn && Row(signal).Files.Count == 2,
+            "A PDF with its DWG, and a .signal with its PDF, should each become one row.");
+        Require(Row(plc).Kind == IntakeKind.Plc && Row(scanner).Kind == IntakeKind.Scanner && Row(manual).Kind == IntakeKind.Manual && Row(odd).Kind == IntakeKind.Unknown,
+            "PLC, scanner and manual files should be recognised; an unrecognised file should ask what it is.");
+        Require(UnitFileIntake.Problem(Row(lone), library.Gate, items)?.Contains("PDF and DWG") == true &&
+            UnitFileIntake.Problem(Row(odd), library.Gate, items) is not null && UnitFileIntake.Problem(Row(dwg), library.Gate, items) is null,
+            "A DWG without its PDF and an unrecognised file should be flagged before saving.");
+
+        var resources = library.Data.LoadResources();
+        var drawingCandidates = UnitFileIntake.Candidates(library.Data, library.Gate, unit, resources, IntakeKind.Drawing);
+        Row(dwg).Replaces = UnitFileIntake.SuggestReplacement(Row(dwg), drawingCandidates);
+        Require(Row(dwg).Replaces?.Equals(existing.PdfPath, StringComparison.OrdinalIgnoreCase) == true,
+            "A drawing with the same name as the current one should be set to replace it.");
+
+        // Everything saves in one go; the problem rows report their reason and the rest still save.
+        var both = library.Units.Select(u => u.Id).ToArray();
+        var (outcomes, affected) = UnitFileIntake.Save(library.Data, library.Gate, unit, items, both);
+        Require(outcomes.Count(o => o.Saved) == 6 && outcomes.Where(o => !o.Saved).Select(o => o.Item).ToHashSet().SetEquals([Row(lone), Row(odd)]),
+            "The six valid rows should save and the two flagged rows should not: " + string.Join("; ", outcomes.Where(o => !o.Saved).Select(o => o.Item.Name + ": " + o.Message)));
+        Require(File.ReadAllBytes(existing.DwgPath).SequenceEqual(new byte[] { 7, 7, 7, 7 }) &&
+            Directory.GetFiles(Path.Combine(library.Root, "Assets", "Asset 1066", "Archive", "Electrical Drawings")).Length >= 2,
+            "The drawing revision should replace the current pair and archive the old one.");
+        var after = library.Data.LoadResources();
+        string FileIn(string category, string name) => after.Where(r => r.GateId == library.Gate.Id && r.StorageCategory == category)
+            .SelectMany(r => r.FileAssignments.Keys).FirstOrDefault(k => k.Equals(name, StringComparison.OrdinalIgnoreCase)) ?? "";
+        var scannerResource = after.Single(r => r.GateId == library.Gate.Id && r.StorageCategory == "Scanner Configurations");
+        Require(FileIn("PLC", "Gate PLC backup.zip").Length > 0 && after.Single(r => r.StorageCategory == "PLC" && r.GateId == library.Gate.Id).FileScope("Gate PLC backup.zip") is { Count: 0 },
+            "The PLC backup should be added for the whole asset.");
+        Require(scannerResource.FileScope("Unit 2 scanner config.dat") is { } scope && (scope.Count == 0 || scope.Count == 2),
+            "The scanner configuration should cover the units chosen for new files.");
+        var units = library.Data.LoadSystems();
+        var manuals = library.Data.LoadManualRecords();
+        Require(units.Where(u => both.Contains(u.Id)).All(u => DataService.ManualIdsFor(u, manuals).Count == 1),
+            "The manual should be added to every chosen unit's manual list in the same step.");
+        var light = after.Single(r => r.GateId == library.Gate.Id && r.StorageCategory == DataService.SignalCategory);
+        string savedSignal = Path.Combine(library.Data.ResourceCurrentFolder(light, library.Gate), "Column.signal");
+        Require(File.Exists(savedSignal) && library.Data.SignalPairUnits(library.Gate, savedSignal).Linked.Count == 2,
+            "The signal column configuration should be added for the chosen units.");
+        Require(both.All(affected.Contains), "Publishing should be queued for the units whose files changed.");
     }
 
     private static async Task UpgradeOldLayoutAsync()

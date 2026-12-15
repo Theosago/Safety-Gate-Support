@@ -8,6 +8,9 @@ public partial class ShellWindow : Window, IShell
 {
     private readonly DispatcherTimer _publisher = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(4.5) };
+    // Slow work in progress. The bar appears only after a short delay, so quick actions don't flicker.
+    private readonly List<WorkScope> _work = new();
+    private readonly DispatcherTimer _workDelay = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(30) };
     private readonly Stack<(string Page, object? Argument)> _history = new();
     private readonly bool _isolated;
@@ -42,6 +45,7 @@ public partial class ShellWindow : Window, IShell
         _toastTimer.Tick += (_, _) => { _toastTimer.Stop(); Toast.Visibility = Visibility.Collapsed; };
         _clock.Tick += (_, _) => UpdateSyncText();
         _publisher.Tick += async (_, _) => await PublishPendingAsync();
+        _workDelay.Tick += (_, _) => { _workDelay.Stop(); ShowWork(); };
 
         PreviewKeyDown += Shell_PreviewKeyDown;
         PreviewTextInput += Shell_PreviewTextInput;
@@ -69,8 +73,50 @@ public partial class ShellWindow : Window, IShell
     /// <summary>Completes when background checks started by the last reload have finished.</summary>
     internal Task BackgroundWork => _backgroundWork;
 
+    public WorkScope BeginWork(string text)
+    {
+        var scope = new WorkScope(text, changed => OnUi(ShowWork), ended => OnUi(() =>
+        {
+            _work.Remove(ended);
+            ShowWork();
+        }));
+        OnUi(() =>
+        {
+            _work.Add(scope);
+            if (WorkBar.Visibility != Visibility.Visible) _workDelay.Start(); else ShowWork();
+        });
+        return scope;
+    }
+
+    private void OnUi(Action action)
+    {
+        if (Dispatcher.CheckAccess()) action();
+        else Dispatcher.InvokeAsync(action);
+    }
+
+    // The newest work wins the status line; the bar stays until all work has finished.
+    private void ShowWork()
+    {
+        if (_work.Count == 0)
+        {
+            _workDelay.Stop();
+            WorkBar.Visibility = WorkPill.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (_workDelay.IsEnabled) return;
+        var current = _work[^1];
+        WorkBar.Visibility = WorkPill.Visibility = Visibility.Visible;
+        WorkText.Text = _work.Count > 1 ? $"{current.Text}  (+{_work.Count - 1} more)" : current.Text;
+        foreach (var bar in new[] { WorkBar, WorkPillBar })
+        {
+            bar.IsIndeterminate = current.Fraction is null;
+            if (current.Fraction is { } fraction) bar.Value = fraction;
+        }
+    }
+
     public async Task ReloadAsync()
     {
+        using var work = BeginWork("Loading the library…");
         HideBanner();
         ConnectionTitle.Text = "Loading…"; ConnectionDetail.Text = Library.Primary.SharedRoot;
         ReloadButton.IsEnabled = false;
@@ -156,9 +202,17 @@ public partial class ShellWindow : Window, IShell
     {
         if (_publishing || Library.IsOffline || Library.Current is null) return;
         _publishing = true;
-        try { await OperatorDriveRunner.RunAsync(Library.Primary); }
+        // Only shows when units are actually being checked or uploaded; an idle check never reports.
+        WorkScope? work = null;
+        var progress = new Progress<OperatorPublishProgress>(p =>
+        {
+            if (p.Unit.Length == 0 || p.Total == 0) return;
+            work ??= BeginWork("Updating Google Drive…");
+            work.Report($"Updating Google Drive · {p.Completed + 1} of {p.Total} · {p.Unit}", (double)p.Completed / p.Total);
+        });
+        try { await OperatorDriveRunner.RunAsync(Library.Primary, progress: progress); }
         catch (Exception) { /* The publishing window shows the detailed status; the next tick retries. */ }
-        finally { _publishing = false; }
+        finally { _publishing = false; work?.Dispose(); }
     }
 
     public PrintRequestFile? PrintRequests { get; private set; }

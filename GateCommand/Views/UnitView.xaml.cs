@@ -23,6 +23,7 @@ public partial class UnitView : UserControl, IPage
     private bool _notesLoading, _notesDirty, _notesConflict;
     private Window? _toolWindow;
     private Window? _overlayWindow;
+    private AddFilesPanel? _addFiles;
     private string _tab = "drawing";
 
     internal UnitView(IShell shell, Target target)
@@ -35,7 +36,19 @@ public partial class UnitView : UserControl, IPage
 
         _notesSave.Tick += async (_, _) => { _notesSave.Stop(); await SaveNotesAsync(); };
         _notesPoll.Tick += async (_, _) => await PollNotesAsync();
-        Viewer.UploadRequested += () => Upload_Click(this, new RoutedEventArgs());
+        Viewer.UploadRequested += () => OpenAddFiles();
+        // Drop files anywhere on the unit page to add them (the photo has its own drop: it saves at once).
+        AllowDrop = true;
+        DragOver += (_, e) =>
+        {
+            e.Effects = Editable && e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+            e.Handled = true;
+        };
+        Drop += (_, e) =>
+        {
+            if (Editable && e.Data.GetData(DataFormats.FileDrop) is string[] files) OpenAddFiles(files);
+            e.Handled = true;
+        };
         Viewer.NoPrintRequested += noPrint => _ = SetNoPrintAsync(noPrint);
         // Drop an image file on the photo to make it the identification photo.
         PhotoButton.AllowDrop = true;
@@ -320,51 +333,33 @@ public partial class UnitView : UserControl, IPage
         Add("Remove Guide PDF from This Unit…", Editable && current?.GuideUnitIds is not null, () => _ = RemoveGuideAsync());
     }
 
-    private async void Upload_Click(object sender, RoutedEventArgs e)
+    private void Upload_Click(object sender, RoutedEventArgs e) => OpenAddFiles();
+
+    /// <summary>Opens the Add Files panel over the unit page, optionally with files already in it.</summary>
+    internal void OpenAddFiles(IEnumerable<string>? files = null)
     {
-        if (!_shell.RequireEditable("uploading drawings")) return;
-        var selected = Viewer.ShowingArchive ? null : Viewer.Current;
-        bool canReplace = selected is { Resource: { StorageMode: "Asset", AllowUserUpload: true }, GuideUnitIds: null };
-        bool replace = false;
-        if (canReplace)
+        if (!_shell.RequireEditable("adding files")) return;
+        if (_addFiles is null)
         {
-            int choice = ChoiceDialog.Ask(OwnerWindow, "Upload drawing", "What are you uploading?",
-                ($"A new revision of {Path.GetFileName(selected!.Path)}", "Replaces the PDF and DWG on every unit this drawing covers. The old pair is archived."),
-                ("A different drawing", "Adds a separate PDF and DWG pair. You choose which units it covers."));
-            if (choice < 0) return;
-            replace = choice == 0;
-        }
-        UploadButton.IsEnabled = false;
-        try
-        {
-            var data = Data; var gate = _item.Gate; var unit = _item.Unit;
-            var resources = await Task.Run(data.LoadResources);
-            var choices = data.ResourcesFor(gate, unit, resources).Where(AssignedDrawings.IsDrawing).ToList();
-            var resource = choices.FirstOrDefault(r => r.Id == selected?.Resource?.Id && r.StorageMode == "Asset");
-            if (replace && resource is null) throw new InvalidOperationException("Reload the unit before replacing this drawing.");
-            resource ??= choices.FirstOrDefault(r => r.StorageMode == "Asset");
-            if (resource is null && !string.IsNullOrWhiteSpace(gate.AssetFolder)) resource = AssetFileLayout.Create(gate, "Electrical Drawings").ForUnit(unit.Id);
-            if (resource is null || resource.StorageMode != "Asset")
+            CloseOverlay();
+            var siblings = _shell.Library.Current?.UnitsOf(_item.Gate.Id) ?? new[] { _item };
+            var panel = new AddFilesPanel(_shell, _item, Data, OwnerWindow, siblings);
+            panel.Finished += async saved =>
             {
-                MessageBox.Show(OwnerWindow, "This asset still uses the older folder layout. Organize asset folders once in Plant setup → Library & software, then upload the drawing pair.", "Upload drawing", MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            var upload = new ResourceWindow(data, gate, unit, resource) { Owner = OwnerWindow };
-            ShowOverlay(upload, replace ? "Upload New Revision" : "Upload Drawing Pair", closable: false);
-            try
-            {
-                var receipt = await upload.UploadDrawingPairAsync(replace ? selected!.Path : null);
-                if (receipt is not null)
-                {
-                    _shell.Notify(receipt.Status.Length > 0 ? receipt.Status : "Drawing pair saved.", Level.Good);
-                    _drawingSignature = "";
-                    await _shell.ReloadAsync();
-                }
-            }
-            finally { CloseOverlay(); }
+                HideOverlay();
+                if (!saved) return;
+                _drawingSignature = "";
+                bool column = _toolWindow is SiemensUsbCheck.MainWindow;
+                await _shell.ReloadAsync();
+                if (column && _toolWindow is SiemensUsbCheck.MainWindow) { CloseTool(); await OpenSignalColumnAsync(); }
+            };
+            OverlayContent.Content = panel;
+            OverlayTitle.Text = "Add Files to " + _item.Title;
+            OverlayClose.Visibility = Visibility.Visible;
+            Overlay.Visibility = Visibility.Visible;
+            _addFiles = panel;
         }
-        catch (Exception error) { MessageBox.Show(OwnerWindow, error.Message, "Upload drawing pair", MessageBoxButton.OK, MessageBoxImage.Warning); }
-        finally { UploadButton.IsEnabled = Editable; }
+        if (files is not null) _addFiles.Add(files);
     }
 
     private async void ManageDrawings()
@@ -414,7 +409,9 @@ public partial class UnitView : UserControl, IPage
         window.Closed += (_, _) => { if (ReferenceEquals(_overlayWindow, window)) HideOverlay(); };
     }
 
-    private void HideOverlay() { _overlayWindow = null; OverlayContent.Content = null; Overlay.Visibility = Visibility.Collapsed; }
+    internal void CloseAddFiles() { if (_addFiles is { IsSaving: false }) HideOverlay(); }
+
+    private void HideOverlay() { _overlayWindow = null; _addFiles = null; OverlayContent.Content = null; Overlay.Visibility = Visibility.Collapsed; }
 
     private void CloseOverlay()
     {
@@ -426,6 +423,12 @@ public partial class UnitView : UserControl, IPage
 
     private async void OverlayClose_Click(object sender, RoutedEventArgs e)
     {
+        if (_addFiles is not null)
+        {
+            if (_addFiles.IsSaving) { _shell.Notify("Wait for the files to finish saving.", Level.Warn); return; }
+            HideOverlay();
+            return;
+        }
         if (_overlayWindow is ResourceWindow { IsEmbeddedBusy: true }) { _shell.Notify("Wait for the file operation to finish.", Level.Warn); return; }
         CloseOverlay();
         _drawingSignature = "";
@@ -625,6 +628,7 @@ public partial class UnitView : UserControl, IPage
         var targets = picked.WholeAsset ? siblings.Select(u => u.Id).ToList() : [_item.Id];
         try
         {
+            using var work = _shell.BeginWork("Saving spare parts…");
             var data = Data;
             await Task.Run(() => data.SaveUnitsReplacementParts(targets, picked.SelectedIds));
             _shell.Notify("Spare parts saved.", Level.Good);
@@ -642,7 +646,7 @@ public partial class UnitView : UserControl, IPage
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         DockPanel.SetDock(actions, Dock.Right);
-        var import = Ui.Btn("Import Documents…", "GcGhost", (_, _) => ImportDocuments(), ""); import.IsEnabled = Editable;
+        var import = Ui.Btn("Add Files…", "GcGhost", (_, _) => OpenAddFiles(), ""); import.IsEnabled = Editable;
         var choose = Ui.Btn("Choose Manuals…", "PrimaryButton", (_, _) => ChooseManuals(), ""); choose.IsEnabled = Editable && _snapshot.Manuals.Count > 0; choose.Margin = new Thickness(8, 0, 0, 0);
         actions.Children.Add(import); actions.Children.Add(choose);
         header.Children.Add(actions);
@@ -694,29 +698,13 @@ public partial class UnitView : UserControl, IPage
         var targets = picked.WholeAsset ? siblings.Select(u => u.Id).ToList() : [_item.Id];
         try
         {
+            using var work = _shell.BeginWork("Saving manual choices…");
             var data = Data;
             await Task.Run(() => data.SaveUnitsManuals(targets, picked.SelectedIds));
             _shell.Notify("Manual choices saved.", Level.Good);
             await _shell.ReloadAsync();
         }
         catch (Exception error) { MessageBox.Show(OwnerWindow, "Manual choices were not saved: " + error.Message, "Gate Command"); }
-    }
-
-    private async void ImportDocuments()
-    {
-        if (!_shell.RequireEditable("importing documents")) return;
-        var dialog = new OpenFileDialog { Title = "Import manuals and documents", Filter = "Documents (*.pdf;*.doc;*.docx)|*.pdf;*.doc;*.docx|All files|*.*", Multiselect = true };
-        if (dialog.ShowDialog(OwnerWindow) != true) return;
-        try
-        {
-            var data = Data; var files = dialog.FileNames;
-            var result = await Task.Run(() => SupportLibraryService.ImportDocuments(data, files));
-            string message = $"{result.Added} added, {result.Existing} already in the library.";
-            if (result.Errors.Count > 0) MessageBox.Show(OwnerWindow, message + "\n\n" + string.Join("\n", result.Errors), "Import documents", MessageBoxButton.OK, MessageBoxImage.Warning);
-            else _shell.Notify(message + " Click Choose Manuals to add them to this unit.", Level.Good);
-            await _shell.ReloadAsync();
-        }
-        catch (Exception error) { MessageBox.Show(OwnerWindow, "Documents were not imported: " + error.Message, "Gate Command"); }
     }
 
     private Button ToolTile(string glyph, string title, string detail, bool enabled, Action open)
@@ -803,53 +791,9 @@ public partial class UnitView : UserControl, IPage
             OpenFile = path => Ui.Open(OwnerWindow, path)
         };
         HostTool(column, column.CreateEmbeddedView(OwnerWindow), "Signal Column");
-        var upload = Ui.Btn("Upload Configuration Pair…", "PrimaryButton", (_, _) => _ = UploadSignalPairAsync(column), "");
-        upload.ToolTip = "Save a .signal file together with the PDF that shows its configuration";
+        var upload = Ui.Btn("Add Files…", "PrimaryButton", (_, _) => OpenAddFiles(), "");
+        upload.ToolTip = "Add a .signal file together with the PDF that shows its configuration, or any other files";
         ToolActions.Children.Add(upload);
-    }
-
-    private async Task UploadSignalPairAsync(SiemensUsbCheck.MainWindow column)
-    {
-        if (column.IsEmbeddedBusy) { _shell.Notify("Finish or cancel the current column operation first.", Level.Warn); return; }
-        var dialog = new OpenFileDialog { Title = "Choose the .signal file and its PDF together", Filter = "Signal configuration pair (*.signal, *.pdf)|*.signal;*.pdf", Multiselect = true };
-        if (dialog.ShowDialog(OwnerWindow) != true) return;
-        var signals = dialog.FileNames.Where(f => Path.GetExtension(f).Equals(".signal", StringComparison.OrdinalIgnoreCase)).ToArray();
-        var pdfs = dialog.FileNames.Where(f => Path.GetExtension(f).Equals(".pdf", StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (dialog.FileNames.Length != 2 || signals.Length != 1 || pdfs.Length != 1)
-        {
-            MessageBox.Show(OwnerWindow, "Select one .signal file and the PDF that goes with it, together (hold Ctrl to pick both).", "Both files are required", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        var data = Data; var gate = _item.Gate; var unit = _item.Unit;
-        try
-        {
-            string? replacing = null;
-            if (column.SelectedConfigurationPath is { } current)
-            {
-                int choice = ChoiceDialog.Ask(OwnerWindow, "Upload configuration pair", $"What is {Path.GetFileName(signals[0])}?",
-                    ("A new revision of " + Path.GetFileName(current), "Replaces it, and its PDF, for the units you choose next. The previous files are archived."),
-                    ("A different configuration", "Saved as a separate pair. You choose which units use it next."));
-                if (choice < 0) return;
-                if (choice == 0) replacing = current;
-            }
-            IReadOnlyList<string>? units = null;
-            if (!string.IsNullOrWhiteSpace(gate.AssetFolder))
-            {
-                var (eligible, linked) = await Task.Run(() => data.SignalPairUnits(gate, replacing));
-                if (eligible.Count == 0) throw new InvalidOperationException("Add a unit to this asset before uploading a configuration.");
-                var preselected = replacing is null ? new[] { unit.Id } : linked;
-                var picker = new DrawingUnitsWindow(gate, eligible, Path.GetFileName(signals[0]) + Environment.NewLine + Path.GetFileName(pdfs[0]),
-                    preselected, replacing is null ? "Save configuration" : "Replace configuration", replacing: replacing is not null) { Owner = OwnerWindow };
-                if (picker.ShowDialog() != true) return;
-                units = picker.UnitIds;
-            }
-            await Task.Run(() => data.SaveSignalPair(gate, unit, signals[0], pdfs[0], replacing, units));
-            _ = OperatorDriveRunner.AfterDrawingSavedAsync(data, units ?? new[] { unit.Id });
-            _shell.Notify("Configuration pair saved. Covered units are queued for their QR guides.", Level.Good);
-            CloseTool();
-            await OpenSignalColumnAsync();
-        }
-        catch (Exception error) { MessageBox.Show(OwnerWindow, "The configuration was not saved: " + error.Message, "Upload configuration pair", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 
     private void OpenScanner()
@@ -972,6 +916,7 @@ public partial class UnitView : UserControl, IPage
             if (!_shell.RequireEditable("adding a photo")) return;
             var check = await IdentificationPhotoLoader.LoadAsync(path);
             if (check.Source is null) { MessageBox.Show(OwnerWindow, "This image could not be read. Try a JPG or PNG file.", "Gate Command"); return; }
+            using var work = _shell.BeginWork("Saving the identification photo…");
             var data = Data; string unitId = _item.Id;
             await Task.Run(() => data.SaveIdentificationPhoto(unitId, path));
             PhotoCache.Clear();
@@ -992,6 +937,7 @@ public partial class UnitView : UserControl, IPage
                 "Gate Command", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         try
         {
+            using var work = _shell.BeginWork("Saving the print setting…");
             var data = Data; string gateId = _item.Gate.Id;
             await Task.Run(() => data.SetAssetNoPrint(gateId, noPrint));
             _shell.Notify(noPrint ? $"{_item.AssetLabel} is marked as having no print." : $"{_item.AssetLabel} is listed as needing a print again.", Level.Good);

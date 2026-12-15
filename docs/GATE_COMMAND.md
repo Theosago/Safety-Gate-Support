@@ -51,6 +51,40 @@ Uploading drawings and configuration pairs, Publish & print QR, MaintainX settin
 the Siemens, Hokuyo and PLC tools use the same tested workflows as Safety Gate Support, shown inside
 Gate Command.
 
+## Adding files (9.3)
+
+There's one way to add any file to a unit: **Add Files…** at the top of the unit page (also on the
+empty drawing page, the Manuals tab and the Signal Column tool), or drop files anywhere on the unit
+page. A panel lists every file with what it was recognised as:
+
+| You add | It becomes |
+|---|---|
+| `name.pdf` + `name.dwg` | Electrical drawing (both are needed) |
+| `name.signal` + `name.pdf` | Signal column configuration (both are needed) |
+| A file with "PLC", "DirectSOFT" or "backup" in the name, or a PLC project file | PLC backup (covers the whole asset) |
+| A file with "scanner", "UAM" or "Hokuyo" in the name | Scanner configuration |
+| Other PDFs and Word documents | Manual, added to the unit's manuals straight away |
+| An image | Identification photo for this unit |
+
+- Change any row's type in its dropdown (a PDF can also be an **Extra print in the phone guide**).
+  Anything the app can't place says **What is this?** until you choose.
+- A file with the same name as a current drawing, configuration or backup is set to **Replace** it
+  (the old one is archived). Switch it to **Add as new** if it's a different file.
+- On assets with more than one unit, choose where new files go: this unit, every unit, or chosen units.
+  Replacements keep the units the old file already covered.
+- Problems (a DWG without its PDF, an unknown file) show on the row before anything is saved. If one
+  row fails while saving, the others still save and the failed row stays with its reason.
+
+The older file windows (PLC Files, Scanner Configuration Files and so on) are still there for managing
+and removing files.
+
+## Progress bar
+
+Anything that takes more than a moment (adding files, updating Google Drive, saving a photo, loading
+the library) shows a thin bar under the search box and a short status in the bottom-left corner, for
+example "Updating Google Drive · 3 of 12 · Asset 1225 / Unit 10". The Publish & print QR window shows
+its own bar while it works.
+
 ## What a unit's QR folder holds (9.2)
 
 Scanning a unit's QR label opens a short folder:

@@ -29,8 +29,8 @@
           <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
             <Button x:Name="PinButton" Style="{StaticResource GcIconButton}" Click="Pin_Click" Margin="0,0,6,0"/>
             <Button x:Name="WorkOrdersButton" Click="WorkOrders_Click" Margin="0,0,8,0" ToolTip="MaintainX work orders for this unit (read-only)"/>
-            <Button x:Name="UploadButton" Style="{DynamicResource PrimaryButton}" Click="Upload_Click" ToolTip="Upload a new drawing pair (PDF + DWG) or a new revision of the drawing shown">
-              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE898;" FontSize="14" Foreground="{DynamicResource OnAccent}"/><TextBlock Text="Upload Drawing…" Margin="8,0,0,0"/></StackPanel>
+            <Button x:Name="UploadButton" Style="{DynamicResource PrimaryButton}" Click="Upload_Click" ToolTip="Add drawings, signal column files, PLC backups, scanner configurations, manuals or a photo. You can also drop files anywhere on this page.">
+              <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Text="&#xE898;" FontSize="14" Foreground="{DynamicResource OnAccent}"/><TextBlock Text="Add Files…" Margin="8,0,0,0"/></StackPanel>
             </Button>
             <Button x:Name="MoreButton" Style="{StaticResource GcIconButton}" Content="&#xE712;" Click="More_Click" Margin="6,0,0,0" ToolTip="More"/>
           </StackPanel>
