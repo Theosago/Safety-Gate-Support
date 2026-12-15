@@ -229,7 +229,7 @@ internal static class OperatorDriveChecks
         Require(outcomes.Count(o => o.Saved) == 5 && outcomes.Where(o => !o.Saved).Select(o => o.Item).ToHashSet().SetEquals([Row(lone), Row(odd)]),
             "The five valid rows should save and the two flagged rows should not: " + string.Join("; ", outcomes.Where(o => !o.Saved).Select(o => o.Item.Name + ": " + o.Message)));
         Require(File.ReadAllBytes(existing.DwgPath).SequenceEqual(new byte[] { 7, 7, 7, 7 }) &&
-            Directory.GetFiles(Path.Combine(library.Root, "Assets", "Asset 1066", "Archive", "Electrical Drawings")).Length >= 2,
+            Directory.GetFiles(Path.Combine(library.Root, "Assets", "Asset 1066", "Archive", "Electrical Drawings"), "Unit 2 wiring.*", SearchOption.AllDirectories).Length >= 2,
             "The drawing revision should replace the current pair and archive the old one.");
         var after = library.Data.LoadResources();
         string FileIn(string category, string name) => after.Where(r => r.GateId == library.Gate.Id && r.StorageCategory == category)
