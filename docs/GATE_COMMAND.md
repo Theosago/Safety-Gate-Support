@@ -66,7 +66,7 @@ page. A panel lists every file with what it was recognised as:
 | PDFs (on their own) and Word documents | Manual, added to the unit's manuals straight away |
 | An image | Identification photo for this unit |
 
-- Change any row's type in its dropdown (a PDF can also be an **Extra print in the phone guide**).
+- Change any row's type in its dropdown (a PDF can also be a **Phone guide print**, shown in the unit guide on phones).
   Anything the app can't place says **What is this?** until you choose.
 - A file with the same name as a current drawing, configuration or backup is set to **Replace** it
   (the old one is archived). Switch it to **Add as new** if it's a different file.

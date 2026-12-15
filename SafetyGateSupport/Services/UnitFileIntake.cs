@@ -36,11 +36,11 @@ public static class UnitFileIntake
     public static string Label(IntakeKind kind) => kind switch
     {
         IntakeKind.Drawing => "Electrical drawing",
-        IntakeKind.SignalColumn => "Signal column configuration",
+        IntakeKind.SignalColumn => "Signal column config",
         IntakeKind.Plc => "PLC backup",
-        IntakeKind.Scanner => "Scanner configuration",
-        IntakeKind.Manual => "Manual or document",
-        IntakeKind.GuidePdf => "Extra print in the phone guide",
+        IntakeKind.Scanner => "Scanner config",
+        IntakeKind.Manual => "Manual",
+        IntakeKind.GuidePdf => "Phone guide print",
         IntakeKind.Photo => "Identification photo",
         _ => "What is this?"
     };
