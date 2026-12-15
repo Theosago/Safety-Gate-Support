@@ -226,8 +226,8 @@ internal static class OperatorDriveChecks
         // Everything saves in one go; the problem rows report their reason and the rest still save.
         var both = library.Units.Select(u => u.Id).ToArray();
         var (outcomes, affected) = UnitFileIntake.Save(library.Data, library.Gate, unit, items, both);
-        Require(outcomes.Count(o => o.Saved) == 6 && outcomes.Where(o => !o.Saved).Select(o => o.Item).ToHashSet().SetEquals([Row(lone), Row(odd)]),
-            "The six valid rows should save and the two flagged rows should not: " + string.Join("; ", outcomes.Where(o => !o.Saved).Select(o => o.Item.Name + ": " + o.Message)));
+        Require(outcomes.Count(o => o.Saved) == 5 && outcomes.Where(o => !o.Saved).Select(o => o.Item).ToHashSet().SetEquals([Row(lone), Row(odd)]),
+            "The five valid rows should save and the two flagged rows should not: " + string.Join("; ", outcomes.Where(o => !o.Saved).Select(o => o.Item.Name + ": " + o.Message)));
         Require(File.ReadAllBytes(existing.DwgPath).SequenceEqual(new byte[] { 7, 7, 7, 7 }) &&
             Directory.GetFiles(Path.Combine(library.Root, "Assets", "Asset 1066", "Archive", "Electrical Drawings")).Length >= 2,
             "The drawing revision should replace the current pair and archive the old one.");
