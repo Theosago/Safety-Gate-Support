@@ -298,6 +298,15 @@ internal static class OperatorDriveChecks
         Require(File.Exists(Path.Combine(attachments, wholeName, "Identification photo.png")), "A whole asset's photo should be in its folder.");
         Require(File.Exists(Path.Combine(result.Folder, "Read me first.txt")) && result.Assets == assets.Length - 1 && result.Files >= 5,
             "The export should include the import steps and count what it wrote.");
+        var gaps = File.ReadAllLines(Path.Combine(result.Folder, MaintainXExport.MissingFile));
+        string unitLine = gaps.Single(l => l.StartsWith($"{assetName},{unitFolder},", StringComparison.Ordinal));
+        string wholeLine = gaps.Single(l => l.StartsWith($"{wholeName},Whole asset,", StringComparison.Ordinal));
+        Require(gaps[0].StartsWith("Asset,Unit,Drawing PDF,Drawing DWG,Signal column config,PLC backup,Scanner config,Photo,Manuals,Spare parts,Missing", StringComparison.Ordinal) &&
+            unitLine.StartsWith($"{assetName},{unitFolder},Yes,Yes,MISSING,Yes,Yes,MISSING,MISSING,Yes,", StringComparison.Ordinal) &&
+            wholeLine.StartsWith($"{wholeName},Whole asset,MISSING,MISSING,MISSING,MISSING,MISSING,Yes,MISSING,Yes,", StringComparison.Ordinal) &&
+            unitLine.Contains("signal column config, photo, manuals"),
+            "The missing-items list should show what each unit has and name what's missing: " + unitLine + " / " + wholeLine);
+        Require(gaps.Count(l => l.EndsWith("Nothing missing")) == 0 && result.UnitsMissingSomething == gaps.Length - 1, "Every unit here is missing something.");
         Require(library.Data.LoadGates().Count == 2 && File.ReadAllBytes(drawing.PdfPath).Length > 0, "Exporting must not change the library.");
     }
 

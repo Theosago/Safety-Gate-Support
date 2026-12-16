@@ -67,6 +67,10 @@ Gate Command.
   configuration and manuals. The asset's PLC backup sits in the asset's own folder.
 - **3 Attachment checklist.csv** lists every file and the asset it goes on; **Read me first.txt** has
   the steps.
+- **4 Missing items.csv** — one row per asset or unit with Yes / MISSING for drawing PDF, drawing DWG,
+  signal column config, PLC backup, scanner config, photo, manuals and spare parts, plus a "Missing"
+  summary. Units missing something are listed first. Assets marked "has no print" show "Not needed"
+  for the drawing. Open it in Excel and filter any column for MISSING.
 
 Import order matters: assets first, then parts (they link to the assets by name), then drag each
 folder's files onto its asset. Every MaintainX import creates new assets, so remove rows for anything

@@ -466,7 +466,7 @@ public partial class ShellWindow : Window, IShell
         {
             string destination = dialog.FolderName;
             var result = await Task.Run(() => MaintainXExport.Export(data, destination, progress));
-            Notify($"Exported {result.Assets} assets, {result.Parts} parts and {result.Files} files. Open \"Read me first\" for the import steps." +
+            Notify($"Exported {result.Assets} assets, {result.Parts} parts and {result.Files} files. {result.UnitsMissingSomething} units are missing something; see \"4 Missing items\"." +
                 (result.Skipped.Count > 0 ? $" {result.Skipped.Count} listed files weren't found on Q:." : ""), result.Skipped.Count > 0 ? Level.Warn : Level.Good);
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{result.Folder}\"") { UseShellExecute = true }); }
             catch (Exception) { /* The toast already says where it went. */ }
