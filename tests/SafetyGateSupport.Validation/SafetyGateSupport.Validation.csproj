@@ -45,6 +45,7 @@
     <Compile Include="../../SafetyGateSupport/Services/DataService.NoPrint.cs" Link="Services/DataService.NoPrint.cs" />
     <Compile Include="../../SafetyGateSupport/Services/DataService.UnitPhoto.cs" Link="Services/DataService.UnitPhoto.cs" />
     <Compile Include="../../SafetyGateSupport/Services/UnitFileIntake.cs" Link="Services/UnitFileIntake.cs" />
+    <Compile Include="../../SafetyGateSupport/Services/MaintainXExport.cs" Link="Services/MaintainXExport.cs" />
     <Compile Include="../../SafetyGateSupport/Services/StockroomService.cs" Link="Services/StockroomService.cs" />
     <Compile Include="../../SafetyGateSupport/Services/DataService.PartPhotos.cs" Link="Services/DataService.PartPhotos.cs" />
     <Compile Include="../../SafetyGateSupport/Services/DataService.PartsCatalog.cs" Link="Services/DataService.PartsCatalog.cs" />

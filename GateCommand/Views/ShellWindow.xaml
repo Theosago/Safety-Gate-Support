@@ -27,6 +27,9 @@
         </StackPanel>
 
         <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,16">
+          <Button x:Name="ExportMaintainXButton" Style="{StaticResource GcRailAction}" Click="ExportMaintainX_Click" ToolTip="Write MaintainX import files for every asset, unit and part, plus a folder of files to attach to each asset">
+            <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xEDE1;" FontSize="15" Width="22"/><TextBlock Text="Export for MaintainX" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
+          </Button>
           <Button x:Name="PublishButton" Style="{StaticResource GcRailAction}" Click="Publish_Click" ToolTip="Publish unit guides to Google Drive and print QR labels">
             <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource GcIcon}" Foreground="{DynamicResource GcRailIcon}" Text="&#xE72D;" FontSize="15" Width="22"/><TextBlock Text="Publish &amp; Print QR" Margin="10,0,0,0" VerticalAlignment="Center"/></StackPanel>
           </Button>

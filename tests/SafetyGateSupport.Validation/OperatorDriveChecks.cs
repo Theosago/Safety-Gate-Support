@@ -35,6 +35,7 @@ internal static class OperatorDriveChecks
         ("Files edited or added on Drive come back into the library; old revisions are archived", () => TwoWayFilesAsync().GetAwaiter().GetResult()),
         ("Upgrading a QR folder from the old layout keeps every Drive ID and leaves only the guide and Files", () => UpgradeOldLayoutAsync().GetAwaiter().GetResult()),
         ("Add Files recognises pairs, PLC, scanner and manual files, replaces same-name revisions and saves the rest when a row has a problem", AddFilesIntake),
+        ("Export for MaintainX writes assets with units as sub-assets, parts linked by name, and a folder of files per asset", MaintainXExportFiles),
         ("Larger electrical PDFs open a resumable upload and preserve their file ID on update", () => ResumablePdfAsync().GetAwaiter().GetResult())
     ];
 
@@ -248,6 +249,56 @@ internal static class OperatorDriveChecks
         Require(File.Exists(savedSignal) && library.Data.SignalPairUnits(library.Gate, savedSignal).Linked.Count == 2,
             "The signal column configuration should be added for the chosen units.");
         Require(both.All(affected.Contains), "Publishing should be queued for the units whose files changed.");
+    }
+
+    private static void MaintainXExportFiles()
+    {
+        using var library = new Fixture();
+        var unit = library.Units[0];
+        var drawing = library.AddPair(unit, "Unit 2 wiring", 0, unitIds: [unit.Id]);
+        string source = Path.Combine(library.DirectoryPath, "export sources");
+        Directory.CreateDirectory(source);
+        string Put(string name, byte[] bytes) { string path = Path.Combine(source, name); File.WriteAllBytes(path, bytes); return path; }
+        library.Data.AssignAssetFile(library.Gate, unit, Put("Gate PLC backup.zip", [1, 2, 3]), "PLC");
+        library.Data.AssignAssetFile(library.Gate, unit, Put("Unit 2 scanner.dat", [4, 5]), "Scanner Configurations");
+        var (whole, wholeUnit) = library.Data.CreateWholeAsset("Assembly", "7701", "Acme", "Roll-up door", "Dock 4");
+        library.Data.SaveIdentificationPhoto(wholeUnit.Id, Put("door.png", [137, 80, 78, 71]));
+        var part = new PartRecord { PartNumber = "PE-100", Description = "Photo eye, \"retro\" 10m", BinLocation = "B-12", Site = "Main stockroom", ReportedQuantity = 4 };
+        library.Data.SaveParts([part]);
+        library.Data.SaveUnitsReplacementParts([unit.Id, wholeUnit.Id], [part.Id]);
+
+        string output = Path.Combine(library.DirectoryPath, "export out");
+        Directory.CreateDirectory(output);
+        var result = MaintainXExport.Export(library.Data, output);
+        var items = OperatorPublicationSources.ListUnits(library.Data);
+        string assetName = items.First(i => i.Unit.Id == unit.Id).AssetFolder, unitFolder = items.First(i => i.Unit.Id == unit.Id).UnitFolder;
+        string unitName = $"{assetName} - {unitFolder}";
+        string wholeName = items.First(i => i.Unit.Id == wholeUnit.Id).AssetFolder;
+
+        var assets = File.ReadAllLines(Path.Combine(result.Folder, MaintainXExport.AssetsFile));
+        Require(assets[0] == "Asset,Parent Asset,Description,Asset Type,Model,Location", "The asset file should use MaintainX's column names.");
+        int parentRow = Array.FindIndex(assets, l => l.StartsWith(assetName + ",,", StringComparison.Ordinal));
+        int childRow = Array.FindIndex(assets, l => l.StartsWith($"{unitName},{assetName},", StringComparison.Ordinal));
+        Require(parentRow > 0 && childRow > parentRow, "Each asset should come before its units, which name it as their parent.");
+        Require(assets.Count(l => l.StartsWith(wholeName + ",", StringComparison.Ordinal)) == 1 && assets.Any(l => l.StartsWith(wholeName + ",,") && l.Contains("Dock 4")),
+            "A whole asset should be one row with its location.");
+        Require(assets.Skip(1).Select(l => l.Split(',')[0]).Distinct().Count() == assets.Length - 1, "Every asset name must be unique so parents link correctly.");
+
+        var parts = File.ReadAllLines(Path.Combine(result.Folder, MaintainXExport.PartsFile));
+        Require(parts.Length == 2 && parts[1].StartsWith("\"Photo eye, \"\"retro\"\" 10m\",PE-100,Main stockroom,B-12,4,", StringComparison.Ordinal) &&
+            parts[1].Contains(unitName) && parts[1].Contains(wholeName) && parts[1].Contains('|'),
+            "The part should keep its number, bin and count, quote commas safely, and link to both assets by name.");
+
+        string attachments = Path.Combine(result.Folder, MaintainXExport.AttachmentsFolder);
+        string unitDir = Path.Combine(attachments, assetName, unitFolder);
+        Require(File.Exists(Path.Combine(attachments, assetName, "Gate PLC backup.zip")) && !File.Exists(Path.Combine(unitDir, "Gate PLC backup.zip")),
+            "The PLC backup should go on the asset, once.");
+        Require(File.Exists(Path.Combine(unitDir, Path.GetFileName(drawing.PdfPath))) && File.Exists(Path.Combine(unitDir, Path.GetFileName(drawing.DwgPath))) &&
+            File.Exists(Path.Combine(unitDir, "Unit 2 scanner.dat")), "The unit's drawing, DWG and scanner file should be in its folder.");
+        Require(File.Exists(Path.Combine(attachments, wholeName, "Identification photo.png")), "A whole asset's photo should be in its folder.");
+        Require(File.Exists(Path.Combine(result.Folder, "Read me first.txt")) && result.Assets == assets.Length - 1 && result.Files >= 5,
+            "The export should include the import steps and count what it wrote.");
+        Require(library.Data.LoadGates().Count == 2 && File.ReadAllBytes(drawing.PdfPath).Length > 0, "Exporting must not change the library.");
     }
 
     private static async Task UpgradeOldLayoutAsync()

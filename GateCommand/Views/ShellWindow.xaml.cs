@@ -444,6 +444,36 @@ public partial class ShellWindow : Window, IShell
     private void Back_Click(object sender, RoutedEventArgs e) => GoBack();
     private async void Reload_Click(object sender, RoutedEventArgs e) { PhotoCache.Clear(); await ReloadAsync(); }
     private void Publish_Click(object sender, RoutedEventArgs e) => OpenPublishing((Host.Content as UnitView)?.UnitId);
+
+    // Writes the MaintainX import files and attachment folders. Read-only: the library isn't changed.
+    private bool _exporting;
+    private async void ExportMaintainX_Click(object sender, RoutedEventArgs e)
+    {
+        if (_exporting) return;
+        if (Library.Primary is not { IsReady: true } data) { Notify("Connect the shared library first.", Level.Warn); return; }
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = "Choose where to save the MaintainX import files",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop)
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        _exporting = true;
+        using var work = BeginWork("Exporting for MaintainX…");
+        var progress = new Progress<MaintainXExportProgress>(p =>
+            work.Report(p.Done < p.Total ? $"Exporting for MaintainX · {p.Done + 1} of {p.Total} · {p.Name}" : "Finishing…",
+                p.Total == 0 ? null : (double)p.Done / p.Total));
+        try
+        {
+            string destination = dialog.FolderName;
+            var result = await Task.Run(() => MaintainXExport.Export(data, destination, progress));
+            Notify($"Exported {result.Assets} assets, {result.Parts} parts and {result.Files} files. Open \"Read me first\" for the import steps." +
+                (result.Skipped.Count > 0 ? $" {result.Skipped.Count} listed files weren't found on Q:." : ""), result.Skipped.Count > 0 ? Level.Warn : Level.Good);
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", $"\"{result.Folder}\"") { UseShellExecute = true }); }
+            catch (Exception) { /* The toast already says where it went. */ }
+        }
+        catch (Exception error) { MessageBox.Show(this, "The export did not finish: " + error.Message, "Gate Command"); }
+        finally { _exporting = false; }
+    }
     private void Setup_Click(object sender, RoutedEventArgs e) => OpenSetup((Host.Content as UnitView)?.UnitId);
     private void Theme_Click(object sender, RoutedEventArgs e)
     {

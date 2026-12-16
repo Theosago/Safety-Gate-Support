@@ -51,6 +51,27 @@ Uploading drawings and configuration pairs, Publish & print QR, MaintainX settin
 the Siemens, Hokuyo and PLC tools use the same tested workflows as Safety Gate Support, shown inside
 Gate Command.
 
+## Moving the library to MaintainX (9.4)
+
+**Export for MaintainX** (left sidebar, above Publish & Print QR) asks for a folder, then writes a
+`MaintainX export <date>` folder there and opens it. The library itself isn't changed.
+
+- **1 MaintainX assets.csv** — every asset, then its numbered units as sub-assets (Parent Asset). An
+  asset without numbered units is one row. Columns use MaintainX's names: Asset, Parent Asset,
+  Description (manufacturer, area, PLC), Asset Type, Model, Location. Names are unique, as MaintainX
+  needs for the parent links.
+- **2 MaintainX parts.csv** — each part with its number, stockroom, bin and last count, linked to every
+  asset or unit that uses it through the Assets column (names separated by `|`).
+- **Attachments** — one folder per asset, with a subfolder per unit, named exactly like the asset in
+  MaintainX: the identification photo, current drawing PDF and DWG, signal column files, scanner
+  configuration and manuals. The asset's PLC backup sits in the asset's own folder.
+- **3 Attachment checklist.csv** lists every file and the asset it goes on; **Read me first.txt** has
+  the steps.
+
+Import order matters: assets first, then parts (they link to the assets by name), then drag each
+folder's files onto its asset. Every MaintainX import creates new assets, so remove rows for anything
+already in MaintainX before importing.
+
 ## Adding files (9.3)
 
 There's one way to add any file to a unit: **Add Files…** at the top of the unit page (also on the
